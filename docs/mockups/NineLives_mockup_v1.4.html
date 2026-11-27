@@ -1191,7 +1191,7 @@ $('#probs').onclick=()=>{if(!demoBuf)return;const fs=demoBuf.sampleRate,[L0,R0]=
 function renderAll(){renderCards();if(view=='A')renderAssistant();else if(view=='R')renderRepair();else renderModule();$('#lT').textContent=S.ma.lufs.toFixed(1)}
 let lastF=0;function loop(ts){requestAnimationFrame(loop);if(settings.power&&document.hidden)return;if(ts-lastF<33)return;lastF=ts;meterTick();drawMeters();drawCardAct();if(view=='A')drawTM();else if(view=='R'){if(playing)drawRepairSpec()}else redrawDisp()}
 (async function init(){applyLook();fitBase();scale=base;place();setView('A');requestAnimationFrame(loop);await measureCDEL();if(E)rebuildChain();await loadDemo('house');$('#learnMsg').textContent='Demo loop ready. Press Play below, pick a target, then Learn my track.'})();
-window.__meow={loadDemo,DEMOS,S,learn,analyze,lufsOf,getTarget,renderLufs,get lastAna(){return lastAna},get demo(){return demoBuf},startPlay,stopPlay,setView,GT,get UT(){return UT},validTarget};
+window.__nl={loadDemo,DEMOS,S,learn,analyze,lufsOf,getTarget,renderLufs,get lastAna(){return lastAna},get demo(){return demoBuf},startPlay,stopPlay,setView,GT,get UT(){return UT},validTarget};
 </script>
 </body>
 </html>
