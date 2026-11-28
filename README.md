@@ -19,6 +19,7 @@ Tested in a headless browser: loudness lands within about 0.1 LUFS of the target
 - **Assistant:** listens to the loudest part of your track, compares it with a target and sets EQ, multiband compression, width and the Maximizer. Changing the target, style or sliders re-masters within seconds.
 - **Targets:** built-in genre targets, plus your own: import tracks, save them to a browsable list (tags, favourites, search, export and import).
 - **Repair built in:** noise, hum, clicks and crackle, clipping, left/right time offset, steady whines, short spectral spikes, de-ess, de-reverb, de-plosive and a manual spectral box tool. The assistant applies what the track needs before mastering.
+- **Hands on:** drag the Rebalance bands, click an EQ dot for a small window with shape, gain, Q and the dynamic options, presets per module (starting points plus your own).
 - **Modules:** Rebalance, EQ (8 bands, dynamic), Softer Paws (resonance), Low End, MultiPaw (4 bands), ClawShaper, Warmth, Width, Maximizer.
 - **Demo tracks** (generated in the page, dull and quiet on purpose so there is something to fix): house, uplifting trance, hardstyle, happy hardcore, drum and bass, progressive house.
 
