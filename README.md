@@ -20,14 +20,14 @@ Tested in a headless browser: loudness lands within about 0.1 LUFS of the target
 - **Targets:** built-in genre targets, plus your own: import tracks, save them to a browsable list (tags, favourites, search, export and import).
 - **Repair built in:** noise, hum, clicks and crackle, clipping, left/right time offset, steady whines, short spectral spikes, de-ess, de-reverb, de-plosive and a manual spectral box tool. The assistant applies what the track needs before mastering.
 - **Hands on:** drag the Rebalance bands, click an EQ dot for a small window with shape, gain, Q and the dynamic options, presets per module (starting points plus your own).
-- **Modules:** Rebalance, EQ (8 bands, dynamic), Softer Paws (resonance), Low End, MultiPaw (4 bands), ClawShaper, Warmth, Width, Maximizer.
+- **Modules:** Rebalance, EQ (8 bands, dynamic), Softer Paws (resonance), Low End, MultiPaw (4 bands), ClawShaper, Warmth (4 bands plus a narrow focus band), Width, Maximizer (clipper plus 5 ms lookahead limiter).
 - **Demo tracks** (generated in the page, dull and quiet on purpose so there is something to fix): house, uplifting trance, hardstyle, happy hardcore, drum and bass, progressive house.
 
 ## Known limits of the mockup
 
 - Rebalance (vocal, drums, bass) uses a simple filter split as a stand-in. The plugin needs a trained stem model.
 - Repair finds beeps and pings only when they stand out; beeps hidden inside a dense loud mix are not found.
-- Very loud targets (hardstyle and similar) can need a high Maximizer push on quiet material; the page says so.
+- Very loud targets (hardstyle and similar) need heavy clipping on the demo material; the assistant says how hard the clipper and limiter work and when it gets too hot.
 
 ## Planned
 
