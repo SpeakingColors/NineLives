@@ -152,7 +152,7 @@ inline Analysis analyze (const Buf& b)
 {
     Analysis out; constexpr int N = 8192; const double fs = b.fs;
     if (b.size() < (size_t) N) return out;
-    static const std::vector<double> win = [] { std::vector<double> w ((size_t) N); for (int i = 0; i < N; ++i) w[(size_t) i] = 0.5 - 0.5 * std::cos (2.0 * kPi * i / N); return w; }();
+    static const std::vector<double> win = [] { constexpr int N = 8192; std::vector<double> w ((size_t) N); for (int i = 0; i < N; ++i) w[(size_t) i] = 0.5 - 0.5 * std::cos (2.0 * kPi * i / N); return w; }();
     std::vector<double> pm ((size_t) N / 2, 0.0), ps ((size_t) N / 2, 0.0), re ((size_t) N), im ((size_t) N), re2 ((size_t) N), im2 ((size_t) N);
     const int total = std::max (1, (int) ((b.size() - (size_t) N) / (size_t) N)), step = std::max (1, total / 160); int used = 0;
     for (int f = 0; f < total; f += step)
