@@ -100,7 +100,7 @@ jobs:
           pkgbuild --root root/vst3 --identifier "$id.vst3" --version "$ver" --install-location "/Library/Audio/Plug-Ins/VST3" vst3.pkg
           pkgbuild --root root/app --identifier "$id.app" --version "$ver" --install-location "/Applications" app.pkg
           pkgbuild --root root/doc --identifier "$id.doc" --version "$ver" --install-location "/Library/Application Support/Studio 87/$PRODUCT" doc.pkg
-          productbuild --package vst3.pkg --package app.pkg --package doc.pkg "$NAME-macOS.pkg"
+          productbuild --package vst3.pkg --package app.pkg --package doc.pkg "$NAME-macOS.pkg"; rm -f vst3.pkg app.pkg doc.pkg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos
@@ -172,14 +172,14 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"; if [ "$GITHUB_REF_TYPE" != "tag" ]; then tag="${TAGIN:-dev}"; fi
           d="$NAME-$tag"; mkdir -p "$d/windows" "$d/macos" "$d/linux"
-          cp parts/windows/*.exe "$d/windows/"; cp parts/macos/*.pkg "$d/macos/" 2>/dev/null || echo "macOS skipped"
+          cp parts/windows/*.exe "$d/windows/"; cp parts/macos/NineLives-macOS.pkg "$d/macos/" 2>/dev/null || echo "macOS skipped"
           cp -R parts/linux-native/. "$d/linux/"; cp parts/flatpak-*/* "$d/linux/"
           cp parts/manual/*.pdf "$d/"; cp LICENSE "$d/"
           cp packaging/INSTALL.txt "$d/INSTALL.txt"; cp docs/macos-install.md docs/code-signing-policy.md "$d/"
           (cd "$d" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           zip -r "$d.zip" "$d"
           ls -l "$d.zip"
-          mkdir -p extra; cp "$d"/windows/*.exe extra/ ; cp "$d"/macos/*.pkg extra/ 2>/dev/null || true
+          mkdir -p extra; cp "$d"/windows/*.exe extra/ ; cp "$d"/macos/NineLives-macOS.pkg extra/ 2>/dev/null || true
           (cd extra && sha256sum * "../$d.zip" 2>/dev/null | sed 's#\.\./##' > ../SHA256SUMS.txt)
           echo "TAG=$tag" >> "$GITHUB_ENV"; echo "ZIP=$d.zip" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
