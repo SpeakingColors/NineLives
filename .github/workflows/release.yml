@@ -176,7 +176,7 @@ jobs:
           cp -R parts/linux-native/. "$d/linux/"; cp parts/flatpak-*/* "$d/linux/"
           cp parts/manual/*.pdf "$d/"; cp LICENSE "$d/"
           cp packaging/INSTALL.txt "$d/INSTALL.txt"; cp docs/macos-install.md docs/code-signing-policy.md "$d/"
-          (cd "$d" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS)
+          (cd "$d" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           zip -r "$d.zip" "$d"
           ls -l "$d.zip"
           mkdir -p extra; cp "$d"/windows/*.exe extra/ ; cp "$d"/macos/*.pkg extra/ 2>/dev/null || true
