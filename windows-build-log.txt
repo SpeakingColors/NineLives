@@ -1,0 +1,44 @@
+D:\a\NineLives\NineLives\include\nl\Assistant.h(155,81): error C3493: 'N' cannot be implicitly captured because no default capture mode has been specified [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+D:\a\NineLives\NineLives\include\nl\Assistant.h(155,42): error C2440: 'initializing': cannot convert from 'int' to 'std::vector<double,std::allocator<double>>' [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+D:\a\NineLives\NineLives\include\nl\Assistant.h(155,81): error C3493: 'N' cannot be implicitly captured because no default capture mode has been specified [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+D:\a\NineLives\NineLives\include\nl\Assistant.h(155,42): error C2440: 'initializing': cannot convert from 'int' to 'std::vector<double,std::allocator<double>>' [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+  juce_gui_extra.cpp
+D:\a\NineLives\NineLives\include\nl\Assistant.h(155,81): error C3493: 'N' cannot be implicitly captured because no default capture mode has been specified [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+  (compiling source file '../src/PluginEditor.cpp')
+  
+D:\a\NineLives\NineLives\include\nl\Assistant.h(155,42): error C2440: 'initializing': cannot convert from 'int' to 'std::vector<double,std::allocator<double>>' [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+  (compiling source file '../src/PluginEditor.cpp')
+      D:\a\NineLives\NineLives\include\nl\Assistant.h(155,42):
+      Constructor for class 'std::vector<double,std::allocator<double>>' is declared 'explicit'
+  
+D:\a\NineLives\NineLives\include\nl\Assistant.h(155,81): error C3493: 'N' cannot be implicitly captured because no default capture mode has been specified [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+  (compiling source file '../src/PluginProcessor.cpp')
+  
+D:\a\NineLives\NineLives\include\nl\Assistant.h(155,42): error C2440: 'initializing': cannot convert from 'int' to 'std::vector<double,std::allocator<double>>' [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+  (compiling source file '../src/PluginProcessor.cpp')
+      D:\a\NineLives\NineLives\include\nl\Assistant.h(155,42):
+      Constructor for class 'std::vector<double,std::allocator<double>>' is declared 'explicit'
+  
+  juce_gui_basics.cpp
+D:\a\NineLives\NineLives\src\PluginEditor.cpp(466,41): warning C4458: declaration of 'hi' hides class member [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+      D:\a\NineLives\NineLives\src\PluginEditor.cpp(121,184):
+      see declaration of 'ninelives::NineLivesEditor::Content::hi'
+  
+  juce_gui_basics_2.cpp
+D:\a\NineLives\NineLives\build\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp(61): warning : This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [D:\a\NineLives\NineLives\build\NineLives.vcxproj]
+  juce_gui_basics_3.cpp
+  juce_gui_basics_4.cpp
+  juce_gui_basics_5.cpp
+  juce_graphics.cpp
+  juce_graphics_Harfbuzz.cpp
+  juce_events.cpp
+  juce_core.cpp
+  juce_core_CompilationTime.cpp
+  juce_data_structures.cpp
+  juce_audio_processors_headless.cpp
+  juce_audio_processors_headless_ara.cpp
+  juce_audio_processors_headless_lv2_libs.cpp
+  juce_audio_basics.cpp
+  juce_audio_utils.cpp
+  juce_audio_formats.cpp
+  juce_audio_devices.cpp
