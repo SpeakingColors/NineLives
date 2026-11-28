@@ -1,0 +1,108 @@
+// Every plugin parameter in one table. Ids are stable: never rename or reuse one (old projects must keep loading).
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <vector>
+
+namespace ninelives
+{
+enum Kind { Lin, Log, Bool, Choice };
+struct PD { juce::String id, name, mod; float mn, mx, def; Kind kind; juce::String unit; juce::StringArray choices; juce::String tip; juce::String col; };
+
+inline const std::vector<PD>& params()
+{
+    static const std::vector<PD> v = []
+    {
+        std::vector<PD> p;
+        const char* pink = "ff1383", *mint = "02ebba", *yel = "ffd23f", *sky = "6cc9f5", *orchid = "a43dff";
+        // EQ
+        p.push_back ({ "eq_on", "EQ on", "eq", 0, 1, 1, Bool, "", {}, "Turn the EQ on or off.", mint });
+        p.push_back ({ "eq_hp", "Low cut", "eq", 15, 60, 15, Lin, "Hz", {}, "Steep low cut (24 dB/oct) to remove rumble you cannot hear. Off at the far left.", mint });
+        static const float f0[8] = { 45, 110, 250, 550, 1200, 2600, 5200, 11000 };
+        for (int i = 0; i < 8; ++i)
+        {
+            const juce::String b = "eq" + juce::String (i + 1) + "_", n = "Band " + juce::String (i + 1) + " ";
+            p.push_back ({ b + "f", n + "freq", "eq", 20, 20000, f0[i], Log, "Hz", {}, "Centre frequency of this band.", mint });
+            p.push_back ({ b + "g", n + "gain", "eq", -12, 12, 0, Lin, "dB", {}, "Boost or cut in dB (the band at rest).", yel });
+            p.push_back ({ b + "q", n + "Q", "eq", 0.3f, 6, i == 0 || i == 7 ? 0.7f : 0.9f, Log, "", {}, "Width of the band: low Q is wide, high Q is narrow.", mint });
+            p.push_back ({ b + "type", n + "shape", "eq", 0, 2, i == 0 ? 1.0f : i == 7 ? 2.0f : 0.0f, Choice, "", { "Bell", "Low shelf", "High shelf" }, "Shape of this band.", mint });
+            p.push_back ({ b + "on", n + "on", "eq", 0, 1, 1, Bool, "", {}, "Turn this band on or off.", mint });
+            p.push_back ({ b + "dyn", n + "dynamic", "eq", 0, 1, 0, Bool, "", {}, "Dynamic band: the Range is added only when this band gets louder than the Threshold.", pink });
+            p.push_back ({ b + "th", n + "threshold", "eq", -60, 0, -24, Lin, "dB", {}, "Band level (dBFS) above which the dynamic band starts to act. The full Range is reached 10 dB above it.", pink });
+            p.push_back ({ b + "dr", n + "range", "eq", -12, 12, -4, Lin, "dB", {}, "What the dynamic band adds or removes on top of Gain once the band is louder than the Threshold.", pink });
+        }
+        // Low End
+        p.push_back ({ "low_on", "Low End on", "low", 0, 1, 1, Bool, "", {}, "Turn Low End on or off.", mint });
+        p.push_back ({ "low_mono", "Mono below", "low", 20, 300, 110, Log, "Hz", {}, "Everything below this frequency becomes mono, so kick and bass stay solid in clubs and on phones.", sky });
+        p.push_back ({ "low_bal", "Balance", "low", -6, 6, 0, Lin, "dB", {}, "More or less low end below the mono frequency.", yel });
+        p.push_back ({ "low_sub", "Sub", "low", -6, 6, 0, Lin, "dB", {}, "Deep sub weight around 48 Hz.", yel });
+        // MultiPaw
+        p.push_back ({ "mb_on", "MultiPaw on", "mb", 0, 1, 0, Bool, "", {}, "Turn the 4-band compressor on or off.", mint });
+        static const float xd[3] = { 120, 800, 5000 }; static const char* xn[3] = { "Low / Low mid", "Low mid / High mid", "High mid / High" };
+        for (int i = 0; i < 3; ++i) p.push_back ({ "mb_x" + juce::String (i + 1), xn[i], "mb", 40, 16000, xd[i], Log, "Hz", {}, "Split point between two bands. Linkwitz-Riley 24 dB/oct, the bands add up flat.", sky });
+        static const char* bn[4] = { "Low", "Low mid", "High mid", "High" }; static const float at[4] = { 30, 20, 10, 5 }, re[4] = { 200, 150, 100, 80 };
+        for (int i = 0; i < 4; ++i)
+        {
+            const juce::String b = "mb" + juce::String (i + 1) + "_", n = juce::String (bn[i]) + " ";
+            p.push_back ({ b + "th", n + "threshold", "mb", -60, 0, -24, Lin, "dB", {}, "Level where this band starts to be compressed.", pink });
+            p.push_back ({ b + "ra", n + "ratio", "mb", 1, 10, 2, Log, ":1", {}, "How hard it compresses above the threshold.", mint });
+            p.push_back ({ b + "at", n + "attack", "mb", 0.5f, 100, at[i], Log, "ms", {}, "How fast it grabs. Slower lets the hits through.", mint });
+            p.push_back ({ b + "re", n + "release", "mb", 20, 1000, re[i], Log, "ms", {}, "How fast it lets go.", mint });
+            p.push_back ({ b + "g", n + "gain", "mb", -12, 12, 0, Lin, "dB", {}, "Level of this band after compression.", yel });
+        }
+        // Warmth
+        p.push_back ({ "warm_on", "Warmth on", "warm", 0, 1, 0, Bool, "", {}, "Turn Warmth on or off.", mint });
+        p.push_back ({ "warm_mode", "Colour", "warm", 0, 2, 0, Choice, "", { "Tape", "Tube", "Transistor" }, "Tape: soft and round. Tube: warm even harmonics. Transistor: firmer edge.", yel });
+        p.push_back ({ "warm_drive", "Drive", "warm", 0, 100, 15, Lin, "%", {}, "How hard the colour stage is driven. Level is matched, so it does not just get louder.", yel });
+        p.push_back ({ "warm_tone", "Tone", "warm", -6, 6, 0, Lin, "dB", {}, "Darker or brighter top after the colour.", mint });
+        p.push_back ({ "warm_dry", "Dry", "warm", 0, 100, 50, Lin, "%", {}, "Level of the clean signal.", sky });
+        p.push_back ({ "warm_wet", "Wet", "warm", 0, 100, 50, Lin, "%", {}, "Level of the coloured signal.", mint });
+        for (int i = 0; i < 4; ++i) p.push_back ({ "warm_amt" + juce::String (i + 1), juce::String (bn[i]) + " colour", "warm", 0, 200, 100, Lin, "%", {}, "How much colour this band gets, as a percent of Drive. 0% leaves the band clean (often best for the sub). Bands split at 120 Hz, 800 Hz and 5 kHz.", orchid });
+        p.push_back ({ "warm_fo_on", "Focus", "warm", 0, 1, 0, Bool, "", {}, "Focus: colours one narrow area only and leaves everything else alone.", pink });
+        p.push_back ({ "warm_fo_mode", "Focus colour", "warm", 0, 2, 1, Choice, "", { "Tape", "Tube", "Transistor" }, "Colour type of the focus band.", yel });
+        p.push_back ({ "warm_fo_f", "Focus freq", "warm", 40, 16000, 3000, Log, "Hz", {}, "Centre of the area that gets coloured.", mint });
+        p.push_back ({ "warm_fo_q", "Focus width", "warm", 0.5f, 12, 3, Log, "Q", {}, "How narrow the area is: high Q = very narrow and precise.", mint });
+        p.push_back ({ "warm_fo_drive", "Focus drive", "warm", 0, 100, 40, Lin, "%", {}, "How hard this area is driven.", yel });
+        p.push_back ({ "warm_fo_mix", "Focus amount", "warm", 0, 100, 50, Lin, "%", {}, "How much of the added colour is mixed in.", mint });
+        // Width
+        p.push_back ({ "width_on", "Width on", "width", 0, 1, 1, Bool, "", {}, "Turn Width on or off.", mint });
+        for (int i = 0; i < 4; ++i) p.push_back ({ "width_w" + juce::String (i + 1), juce::String (bn[i]) + " width", "width", 0, 200, i ? 100.0f : 0.0f, Lin, "%", {}, "0% = mono, 100% = unchanged, 200% = twice as wide. Keep the low band mono for clubs.", orchid });
+        for (int i = 0; i < 3; ++i) p.push_back ({ "width_x" + juce::String (i + 1), xn[i], "width", 40, 16000, xd[i], Log, "Hz", {}, "Split point between two width bands.", sky });
+        // Maximizer
+        p.push_back ({ "max_on", "Maximizer on", "max", 0, 1, 1, Bool, "", {}, "Turn the Maximizer on or off.", mint });
+        p.push_back ({ "max_mode", "Character", "max", 0, 3, 0, Choice, "", { "Clean", "Punch", "Loud", "Warm" }, "Clean: transparent. Punch: keeps more transient. Loud: fastest, maximum level. Warm: soft knee clip, rounder.", yel });
+        p.push_back ({ "max_gain", "Push", "max", -12, 24, 0, Lin, "dB", {}, "How hard the track is pushed into the clipper and the lookahead limiter.", pink });
+        p.push_back ({ "max_clip", "Clip", "max", 0, 100, 0, Lin, "%", {}, "Clipper before the limiter. 0% = off: only the lookahead limiter works (cleanest). Higher = the tops of the hits are shaved off so the limiter has less to do: louder and punchier, but more crunch.", pink });
+        p.push_back ({ "max_ceil", "Ceiling", "max", -3, 0, -1, Lin, "dB", {}, "Highest level the output may reach. -1.0 dB is safe for streaming conversions.", yel });
+        p.push_back ({ "max_char", "Release", "max", 0, 100, 50, Lin, "%", {}, "Fast release = louder and more aggressive; slow = smoother.", mint });
+        return p;
+    }();
+    return v;
+}
+
+inline juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout l;
+    for (const auto& d : params())
+    {
+        const juce::ParameterID pid { d.id, 1 };
+        if (d.kind == Bool) l.add (std::make_unique<juce::AudioParameterBool> (pid, d.name, d.def > 0.5f));
+        else if (d.kind == Choice) l.add (std::make_unique<juce::AudioParameterChoice> (pid, d.name, d.choices, (int) d.def));
+        else
+        {
+            juce::NormalisableRange<float> r (d.mn, d.mx);
+            if (d.kind == Log) r.setSkewForCentre (std::sqrt (d.mn * d.mx));
+            const juce::String unit = d.unit;
+            l.add (std::make_unique<juce::AudioParameterFloat> (pid, d.name, r, d.def, juce::AudioParameterFloatAttributes()
+                .withLabel (unit)
+                .withStringFromValueFunction ([unit] (float v, int) {
+                    if (unit == "Hz") return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
+                    if (unit == "dB") return (v > 0.04f ? "+" : "") + juce::String (v, 1) + " dB";
+                    if (unit == "%") return juce::String (juce::roundToInt (v)) + "%";
+                    if (unit == "ms") return juce::String (v, v < 10.0f ? 1 : 0) + " ms";
+                    if (unit == ":1") return juce::String (v, 1) + ":1";
+                    return juce::String (v, 2); })));
+        }
+    }
+    return l;
+}
+} // namespace ninelives
