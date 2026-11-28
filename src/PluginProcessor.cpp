@@ -19,7 +19,7 @@ bool NineLivesProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 
 void NineLivesProcessor::prepareToPlay (double sr, int)
 {
-    engine.prepare (sr); pull(); engine.max.sg = nl::db2g (engine.max.on ? engine.max.gain : 0.0f);
+    engine.prepare (sr); pull(); engine.reb.prepare (sr); for (auto& v : resLv) v = -120.0f; for (auto& v : resRed) v = 0.0f; engine.max.sg = nl::db2g (engine.max.on ? engine.max.gain : 0.0f);
     setLatencySamples (engine.latency());
 }
 
@@ -37,6 +37,9 @@ void NineLivesProcessor::pull()
     e.warm.foOn = b(); e.warm.foMode = (int) f(); e.warm.foF = f(); e.warm.foQ = f(); e.warm.foDrive = f(); e.warm.foMix = f();
     e.width.on = b(); for (auto& w : e.width.w) w = f(); for (auto& x : e.width.x) x = f(); std::sort (e.width.x, e.width.x + 3);
     e.max.on = b(); e.max.mode = (int) f(); e.max.gain = f(); e.max.clip = f(); e.max.ceil = f(); e.max.chr = f();
+    e.reb.on = b(); for (auto& g : e.reb.g) g = f(); for (auto& g : e.reb.pc) g = f();
+    e.res.on = b(); e.res.depth = f(); e.res.sharp = f(); e.res.lo = f(); e.res.hi = f(); e.res.att = f(); e.res.rel = f();
+    e.tr.on = b(); e.tr.punch = f(); e.tr.sus = f(); e.tr.dry = f(); e.tr.wet = f();
     jassert (i == raw.size());
 }
 
@@ -46,10 +49,13 @@ void NineLivesProcessor::processBlock (juce::AudioBuffer<float>& buf, juce::Midi
     if (buf.getNumChannels() < 2) return;
     pull();
     if (resetLoudness.exchange (false)) { engine.loud.reset(); engine.tp.peak = 0; }
-    engine.inPk[0] = engine.inPk[1] = engine.outPk[0] = engine.outPk[1] = 0; engine.max.lim.minG = 1; engine.max.shave = 1;
+    engine.inPk[0] = engine.inPk[1] = engine.outPk[0] = engine.outPk[1] = 0; engine.max.lim.minG = 1; engine.max.shave = 1; for (auto& v : engine.reb.pk) v = 0;
     engine.process (buf.getWritePointer (0), buf.getWritePointer (1), buf.getNumSamples());
     for (int c = 0; c < 2; ++c) { inPk[c] = std::max (inPk[c].load(), engine.inPk[c]); outPk[c] = std::max (outPk[c].load(), engine.outPk[c]); }
     lufsM = engine.loud.mom; lufsS = engine.loud.shortT; lufsI = engine.loud.integ; truePk = engine.tp.peak;
+    for (int i = 0; i < 4; ++i) rebLv[i] = std::max (rebLv[i].load(), engine.reb.pk[i]);
+    for (int k = 0; k < nl::SofterPaws::N; ++k) { resLv[k] = engine.res.lv[k]; resRed[k] = engine.res.red[k]; }
+    clawGr[0] = engine.tr.c1.gr; clawGr[1] = engine.tr.c2.gr;
     limGr = std::min (limGr.load(), engine.max.lim.minG); clipShave = std::max (clipShave.load(), engine.max.shave);
 }
 

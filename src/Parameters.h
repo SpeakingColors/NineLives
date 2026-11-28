@@ -74,6 +74,25 @@ inline const std::vector<PD>& params()
         p.push_back ({ "max_clip", "Clip", "max", 0, 100, 0, Lin, "%", {}, "Clipper before the limiter. 0% = off: only the lookahead limiter works (cleanest). Higher = the tops of the hits are shaved off so the limiter has less to do: louder and punchier, but more crunch.", pink });
         p.push_back ({ "max_ceil", "Ceiling", "max", -3, 0, -1, Lin, "dB", {}, "Highest level the output may reach. -1.0 dB is safe for streaming conversions.", yel });
         p.push_back ({ "max_char", "Release", "max", 0, 100, 50, Lin, "%", {}, "Fast release = louder and more aggressive; slow = smoother.", mint });
+        // Rebalance (stand-in split, order: vocals, drums, bass, other)
+        p.push_back ({ "reb_on", "Rebalance on", "reb", 0, 1, 1, Bool, "", {}, "Turn Rebalance on or off.", mint });
+        static const char* rn[4] = { "Vocals", "Drums", "Bass", "Other" }; static const char* rid[4] = { "v", "d", "b", "o" };
+        for (int i = 0; i < 4; ++i) p.push_back ({ "reb_" + juce::String (rid[i]), juce::String (rn[i]), "reb", -12, 12, 0, Lin, "dB", {}, "Turn this part up or down. Bass is under 150 Hz, vocals are the centre between 250 Hz and 5 kHz, drums are the top end, other is the rest. This is a simple split until the stem model is in.", yel });
+        for (int i = 0; i < 4; ++i) p.push_back ({ "reb_p" + juce::String (rid[i]), juce::String (rn[i]) + " punch", "reb", 0, 100, 0, Lin, "%", {}, "More attack on this part: a slow compressor lets the hit through and lifts it.", pink });
+        // Softer Paws
+        p.push_back ({ "res_on", "Softer Paws on", "res", 0, 1, 0, Bool, "", {}, "Turn Softer Paws on or off.", mint });
+        p.push_back ({ "res_depth", "Depth", "res", 0, 100, 30, Lin, "%", {}, "How much of a harsh resonance is pulled down (at most 9 dB). Only what pokes out is touched.", pink });
+        p.push_back ({ "res_sharp", "Sharpness", "res", 0, 100, 50, Lin, "%", {}, "Higher = narrower cuts that leave the neighbours alone; lower = wider, gentler cuts.", mint });
+        p.push_back ({ "res_lo", "Focus low", "res", 40, 8000, 250, Log, "Hz", {}, "Lowest frequency Softer Paws looks at.", sky });
+        p.push_back ({ "res_hi", "Focus high", "res", 200, 20000, 12000, Log, "Hz", {}, "Highest frequency Softer Paws looks at.", sky });
+        p.push_back ({ "res_att", "Attack", "res", 5, 200, 20, Log, "ms", {}, "How fast a cut grows when a peak appears.", mint });
+        p.push_back ({ "res_rel", "Release", "res", 30, 1000, 150, Log, "ms", {}, "How fast a cut lets go when the peak is gone.", mint });
+        // ClawShaper
+        p.push_back ({ "tr_on", "ClawShaper on", "tr", 0, 1, 0, Bool, "", {}, "Turn ClawShaper on or off.", mint });
+        p.push_back ({ "tr_punch", "Punch", "tr", 0, 100, 0, Lin, "%", {}, "More attack on hits (kick, snare, plucks).", pink });
+        p.push_back ({ "tr_sus", "Sustain", "tr", 0, 100, 0, Lin, "%", {}, "More body and tail between hits.", pink });
+        p.push_back ({ "tr_dry", "Dry", "tr", 0, 100, 0, Lin, "%", {}, "Level of the untouched signal mixed back in.", sky });
+        p.push_back ({ "tr_wet", "Wet", "tr", 0, 100, 100, Lin, "%", {}, "Level of the shaped signal.", mint });
         return p;
     }();
     return v;

@@ -30,6 +30,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     // meters for the window (written on the audio thread, read by the editor)
     std::atomic<float> inPk[2] { { 0.0f }, { 0.0f } }, outPk[2] { { 0.0f }, { 0.0f } }, lufsM { -120.0f }, lufsS { -120.0f }, lufsI { -120.0f }, truePk { 0.0f }, limGr { 1.0f }, clipShave { 1.0f };
+    std::atomic<float> rebLv[4] {}, resLv[24] {}, resRed[24] {}, clawGr[2] {};
     std::atomic<bool> resetLoudness { false };
     float v (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
 
