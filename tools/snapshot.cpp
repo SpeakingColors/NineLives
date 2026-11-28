@@ -12,6 +12,20 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui; const juce::File dir (argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]) : juce::File::getCurrentWorkingDirectory()); dir.createDirectory();
     ninelives::NineLivesEditor::alwaysAnimate = true;
     ninelives::NineLivesProcessor proc; proc.setPlayConfigDetails (2, 2, 44100.0, 512); proc.prepareToPlay (44100.0, 512);
+    {   // old saves keep loading: a state written before low_punch, the ma_* group and the rep_* group existed must load, keep its values and give the new parameters their defaults
+        ninelives::NineLivesProcessor a; a.setPlayConfigDetails (2, 2, 44100.0, 512); a.prepareToPlay (44100.0, 512);
+        if (auto* q = a.apvts.getParameter ("max_gain")) q->setValueNotifyingHost (q->convertTo0to1 (9.0f));
+        if (auto* q = a.apvts.getParameter ("eq1_g")) q->setValueNotifyingHost (q->convertTo0to1 (-3.5f));
+        juce::MemoryBlock mb; a.getStateInformation (mb);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize()); bool ok = xml != nullptr;
+        if (ok) { for (int i = xml->getNumChildElements() - 1; i >= 0; --i) { auto* c = xml->getChildElement (i); const auto id = c->getStringAttribute ("id"); if (id.startsWith ("ma_") || id.startsWith ("rep_") || id == "low_punch") xml->removeChildElement (c, true); } xml->removeAttribute ("noise"); }
+        juce::MemoryBlock old; if (ok) juce::AudioProcessor::copyXmlToBinary (*xml, old);
+        ninelives::NineLivesProcessor b; b.setPlayConfigDetails (2, 2, 44100.0, 512); b.prepareToPlay (44100.0, 512); b.setStateInformation (old.getData(), (int) old.getSize());
+        auto val = [&] (const char* id) { return b.apvts.getRawParameterValue (id)->load(); };
+        bool same = std::abs (val ("max_gain") - 9.0f) < 0.05f && std::abs (val ("eq1_g") + 3.5f) < 0.05f && val ("rep_on") < 0.5f && val ("ma_inc_rep") > 0.5f && std::abs (val ("rep_hum_f0") - 60.0f) < 0.5f;
+        juce::AudioBuffer<float> buf (2, 512); buf.clear(); juce::MidiBuffer midi; for (int i = 0; i < 20; ++i) b.processBlock (buf, midi);
+        std::printf ("old-state fixture: %s\n", ok && same ? "PASS" : "FAIL"); if (! (ok && same)) return 3;
+    }
     auto set = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
     set ("eq3_g", -3.0f); set ("eq6_g", 4.0f); set ("eq6_dyn", 1.0f); set ("eq6_dr", -6.0f); set ("eq8_g", 3.0f); set ("max_gain", 10.0f); set ("max_clip", 60.0f);
     set ("reb_v", 3.0f); set ("reb_d", -2.0f); set ("reb_b", 2.0f); set ("reb_pd", 40.0f); set ("res_on", 1.0f); set ("res_depth", 70.0f); set ("tr_on", 1.0f); set ("tr_punch", 45.0f); set ("tr_sus", 25.0f);
