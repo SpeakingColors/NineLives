@@ -1,0 +1,26 @@
+# Nine Lives: what it is
+Nine Lives is a free, open source mastering plus repair plugin from Studio 87. It has three parts that work as one chain: Repair (fix noise, hum, clicks, clipping, whines and timing), the Assistant (listens to your track, compares it with a target and sets the modules) and the Modules (Rebalance, EQ, Softer Paws, Low End, MultiPaw, ClawShaper, Warmth, Width, Maximizer, with loudness and true peak meters).
+It works fully offline, collects nothing and makes no network connection.
+This is a test build. Nothing was tuned by ear yet: the numbers in this manual come from tests on synthetic signals and from reading the code. Listen to every result, keep your original file, and use Undo.
+
+# Quick start
+1. Put Nine Lives on the master bus (or on a single stereo track you want to master).
+2. Play the loudest part of your song through the plugin. The plugin keeps the last 40 seconds of what comes in. Quiet parts help the Repair scan hear the noise.
+3. Open the Assistant page. Pick a target (a genre), a style and a loudness. Press Learn my track.
+4. Read the message under the button. It says what was set, how loud the master measures and what Repair found.
+5. Press Undo learn if you do not like it. Move the sliders (Tone match, Dynamics match, Width match, Clarity, Warmth and so on) and the plugin re-matches within a moment.
+6. Open Modules or Repair to fine tune by hand. Every control has an info bubble.
+7. Play the quietest and loudest parts again and check the meters on the right: Momentary, Short, Integrated, True peak and Limiter.
+
+# Signal flow
+Repair, Rebalance, EQ, Softer Paws, Low End, MultiPaw, ClawShaper, Warmth, Width, Maximizer (clipper, then lookahead limiter), then the loudness and true peak meters.
+
+# Under the hood
+Latency: the plugin reports 2624 samples at 44.1 kHz (about 59 ms) to the host. Repair adds 2303 samples all the time, even when no repair tool is on, so switching tools never changes the latency or makes the song shift. The rest is the lookahead limiter (220 samples) and the oversampling filters of the clipper (53) and Warmth (48).
+Repair: de-noise works on 2048 sample frames with a noise profile learned from the quietest 8 percent of your track. De-click finds clicks with a third order predictor and rebuilds the gap with a cubic curve. De-clip rebuilds flat tops with a four point curve. De-hum and Whines are narrow notches. De-ess and Plosives act on short frames only when the top (or the low end) gets too strong. Azimuth delays the early channel by whole samples.
+Assistant: the track is analysed in 60 bands with a K-weighted loudness meter and true peak. The EQ is fitted to the target curve by least squares and then checked again after the plugin renders the result. MultiPaw, width, Softer Paws, Warmth and the Maximizer are set from the same analysis. The Maximizer push is searched with a plain-maths model and then checked through the real engine, and the loudness is corrected once more.
+Oversampling: the clipper runs at 4 times, Warmth at 2 times.
+Tests that passed on synthetic signals: modules are level neutral at their defaults; band splits add up within 0.05 dB; the limiter never exceeded the ceiling in the burst tests; the loudness meter agrees with a reference tone within 0.3 dB; the assistant lands within 0.6 dB of the wanted loudness; idle Repair is transparent; Repair finds hum, clicks, a steady whine and a left/right offset in test signals.
+
+# Limits you should know
+Nothing was heard by ear. Rebalance is a filter based stand-in, not a stem separator, so it moves frequency ranges and not instruments. The genre targets are rules of thumb made from a formula, not measurements of real songs. Repair was tried on synthetic signals only; beeps hidden in a dense loud mix are not found. Spectral spikes and a manual spectral box tool are not built yet. Presets, the cat logo, colour looks and the EQ band window are not in the plugin yet. The plugin was not opened in a real DAW yet, and the macOS installer and uninstaller were not tried on a real Mac.

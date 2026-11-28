@@ -1,0 +1,41 @@
+Nine Lives install, remove and use (works fully offline)
+========================================================
+
+Nine Lives is a test build: nothing was tuned by ear yet. Listen carefully, keep a copy of your original file and use Undo learn / Undo scan when a result does not sound right.
+
+Windows
+  Run windows\NineLives-Setup.exe. It installs two things: the VST3 plugin for your DAW
+  (C:\Program Files\Common Files\VST3, fixed location, all users) and the standalone app plus manual
+  (C:\Program Files\Studio 87\Nine Lives, the folder the installer asks about).
+  Windows may show a blue "unknown publisher" screen because the installer is not signed:
+  click "More info", then "Run anyway".
+  Remove: Settings > Apps > Nine Lives > Uninstall. It asks if you also want your saved presets deleted
+  (default is No, so they stay).
+
+macOS
+  Open macos/NineLives-macOS.pkg. It installs the VST3 plugin, the standalone app, the manual and "Uninstall Nine Lives".
+  The installer is not signed or notarized by Apple: if macOS blocks it, open System Settings > Privacy & Security
+  and choose "Open Anyway". The easiest way is to download the .pkg with Terminal, which adds no block; see macos-install.md.
+  Remove: open "Uninstall Nine Lives" in the Applications folder. It asks if you also want your saved presets deleted
+  (default is Keep). The macOS installer and uninstaller were not tried on a real Mac yet.
+
+Linux, DAW installed as a Flatpak (for example Bitwig, Reaper or Ardour from Flathub)
+  1. Your DAW should use the org.freedesktop.Platform 25.08 runtime (check with: flatpak info <DAW id>, Runtime line).
+  2. Install the file from the linux folder:
+       flatpak install --user linux/NineLives-flatpak-25.08.flatpak
+  3. Restart the DAW and rescan plugins.
+  Remove: flatpak uninstall --user org.freedesktop.LinuxAudio.Plugins.NineLives   (removes the plugin completely)
+
+Linux, DAW installed natively
+  Copy the folder "Nine Lives.vst3" from the linux folder into ~/.vst3  (create the folder if needed), then rescan plugins.
+  Remove: delete the "Nine Lives.vst3" folder from ~/.vst3.
+
+Your saved presets (kept on remove unless you choose to delete them)
+  Windows : %APPDATA%\Studio 87\Nine Lives\presets
+  macOS   : ~/Library/Application Support/Studio 87/Nine Lives/presets
+  Linux   : ~/.config/Studio 87/Nine Lives/presets  (a Flatpak DAW keeps its own copy under ~/.var/app/<DAW id>/config/)
+  Presets are not in the plugin yet; these are the places they will use.
+
+Manual: NineLives-manual.pdf (every control, every page, how it works inside, and its limits).
+Checksums: SHA256SUMS.
+Licence: AGPL-3.0-or-later (see LICENSE). Free to use, copy and change. Nine Lives collects nothing and makes no network connection.

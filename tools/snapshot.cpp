@@ -55,6 +55,12 @@ int main (int argc, char** argv)
         for (int i = 0; i < 12000 && (proc.learnBusy() || proc.learnReady()); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
         std::printf ("scan: %s\n", proc.learnMessage().toRawUTF8());
     }
+    {   // the parameter list for the manual (docs/tour/params.json)
+        juce::Array<juce::var> arr; for (const auto& d : ninelives::params())
+        { auto* o = new juce::DynamicObject(); o->setProperty ("id", d.id); o->setProperty ("name", d.name); o->setProperty ("mod", d.mod); o->setProperty ("min", d.mn); o->setProperty ("max", d.mx); o->setProperty ("def", d.def); o->setProperty ("kind", (int) d.kind); o->setProperty ("unit", d.unit);
+          juce::Array<juce::var> ch; for (auto& c : d.choices) ch.add (c); o->setProperty ("choices", ch); o->setProperty ("tip", d.tip); arr.add (juce::var (o)); }
+        dir.getChildFile ("params.json").replaceWithText (juce::JSON::toString (juce::var (arr), true));
+    }
     std::printf ("latency %d samples\n", proc.getLatencySamples());
     return 0;
 }

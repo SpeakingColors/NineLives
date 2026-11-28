@@ -52,3 +52,10 @@ AGPL-3.0-or-later. See [LICENSE](LICENSE).
 ## Support
 
 Nine Lives is free and open source, part of the Studio 87 plugin suite. If you like it: https://ko-fi.com/studio87
+
+## Install notes
+- **Windows:** run the installer. Windows may show "unknown publisher" because it is not signed: More info, then Run anyway.
+- **macOS:** see [docs/macos-install.md](docs/macos-install.md). The installer is not signed or notarized; the easiest way is to download the .pkg with Terminal.
+- **Linux:** Flatpak extension (`flatpak install --user linux/NineLives-flatpak-25.08.flatpak`) or copy `Nine Lives.vst3` to `~/.vst3`.
+- Signing policy: [docs/code-signing-policy.md](docs/code-signing-policy.md).
+- The manual (`tools/make_manual.py`) is built from `docs/tour`: re-run the snapshot tool and copy `params.json` and the pictures there whenever the window or parameters change.
