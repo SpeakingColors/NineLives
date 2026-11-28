@@ -37,6 +37,15 @@ int main (int argc, char** argv)
         const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
         juce::File f = dir.getChildFile (pg.file); f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat png; png.writeImageToStream (img, os);
     }
+    // Assistant page: let the plugin listen to the test signal, press Learn (as the person would), wait for the result and draw the page
+    {
+        proc.learnStart (true);
+        for (int i = 0; i < 12000 && (proc.learnBusy() || proc.learnReady()); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10); // the editor timer copies the result in
+        std::printf ("learn: %s\n", proc.learnMessage().toRawUTF8());
+        clickTab (*ed, "Assistant"); juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+        const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        juce::File f = dir.getChildFile ("editor-assistant.png"); f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat png; png.writeImageToStream (img, os);
+    }
     std::printf ("latency %d samples\n", proc.getLatencySamples());
     return 0;
 }

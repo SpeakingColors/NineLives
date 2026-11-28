@@ -34,6 +34,14 @@ struct NLLook : juce::LookAndFeel_V4
         juce::Path val; val.addCentredArc (cx, cy, r - 1.5f, r - 1.5f, 0, std::min (mid, a), std::max (mid, a), true); g.setColour (c); g.strokePath (val, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         g.setColour (col::text); g.drawLine (cx + std::sin (a) * r * 0.35f, cy - std::cos (a) * r * 0.35f, cx + std::sin (a) * r * 0.82f, cy - std::cos (a) * r * 0.82f, 2.5f);
     }
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float, juce::Slider::SliderStyle, juce::Slider& s) override
+    {
+        const float cy = (float) y + (float) h * 0.5f; const Colour c = s.findColour (juce::Slider::trackColourId);
+        g.setColour (col::line); g.fillRoundedRectangle ((float) x, cy - 3.0f, (float) w, 6.0f, 3.0f);
+        const bool bip = s.getMinimum() < 0 && s.getMaximum() > 0; const float z = bip ? (float) x + (float) s.valueToProportionOfLength (0.0) * (float) w : (float) x;
+        g.setColour (c); g.fillRoundedRectangle (std::min (z, pos), cy - 3.0f, std::abs (pos - z), 6.0f, 3.0f);
+        g.setColour (col::text); g.fillEllipse (pos - 8.0f, cy - 8.0f, 16.0f, 16.0f); g.setColour (Colour (0xff0b0c11)); g.drawEllipse (pos - 8.0f, cy - 8.0f, 16.0f, 16.0f, 1.5f);
+    }
     void drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool over, bool) override
     {
         const auto r = b.getLocalBounds().toFloat().reduced (1.0f); const bool on = b.getToggleState();
@@ -65,6 +73,24 @@ struct Knob : juce::Component
     }
 };
 
+// a macro slider of the Assistant page: name on the left, value on the right, the slider under them
+struct MacroSlider : juce::Component
+{
+    juce::Slider s; String label; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
+    MacroSlider (juce::AudioProcessorValueTreeState& st, const PD& d)
+    {
+        label = d.name; s.setSliderStyle (juce::Slider::LinearHorizontal); s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        s.setColour (juce::Slider::trackColourId, Colour::fromString ("ff" + d.col)); s.setTooltip (d.tip); s.setDoubleClickReturnValue (true, d.def); addAndMakeVisible (s);
+        att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (st, d.id, s); s.onValueChange = [this] { repaint(); };
+    }
+    void resized() override { s.setBounds (getLocalBounds().withTrimmedTop (24)); }
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (col::text); g.setFont (fnt (16.0f)); g.drawText (label, 0, 0, getWidth() - 150, 24, juce::Justification::centredLeft);
+        g.setColour (col::yel); g.setFont (mono (14.0f)); g.drawText (s.getTextFromValue (s.getValue()), getWidth() - 150, 0, 150, 24, juce::Justification::centredRight);
+    }
+};
+
 static double biquadMagDb (const nl::Biquad& q, double w)
 {
     const double c1 = std::cos (w), s1 = std::sin (w), c2 = std::cos (2 * w), s2 = std::sin (2 * w);
@@ -81,6 +107,12 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
                                         { "low", "Low End", "mono lows, balance and sub weight", "low_on" }, { "mb", "MultiPaw", "4-band compressor", "mb_on" }, { "tr", "ClawShaper", "punch and sustain", "tr_on" },
                                         { "warm", "Warmth", "tape, tube or transistor colour, per band or focused", "warm_on" }, { "width", "Width", "stereo width per band", "width_on" }, { "max", "Maximizer", "clipper and lookahead limiter", "max_on" } };
     int sel = 1, eqBand = 3, mbBand = 0, rebDrag = -1; float rebG0 = 0, rebY0 = 0;
+    int view = 0; // 0 Assistant, 1 Modules
+    juce::TextButton viewBtn[2] { juce::TextButton ("Assistant"), juce::TextButton ("Modules") };
+    juce::OwnedArray<MacroSlider> macros; juce::OwnedArray<juce::ToggleButton> incBtn, styleBtn; juce::OwnedArray<juce::TextButton> loudBtn; std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> incAtt;
+    juce::TextButton learnBtn { "Learn my track" }, undoBtn { "Undo learn" }, pgPrev { "<" }, pgNext { ">" }; juce::ToggleButton lockLoud { "Lock loudness" };
+    std::vector<nl::as::Target> tgts; int tPage = 0, rematchIn = 0; static constexpr int perPage = 10;
+    static inline const char* const incIds[9] = { "reb", "eq", "res", "low", "mb", "tr", "warm", "width", "max" };
     juce::OwnedArray<juce::Component> ctl; std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> batt; std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> catt;
     struct TabBtn : juce::TextButton { using juce::TextButton::TextButton; std::function<void()> onLed; void mouseUp (const juce::MouseEvent& e) override { if (e.x < 30 && getLocalBounds().contains (e.getPosition()) && ! e.mouseWasDraggedSinceMouseDown()) { setState (juce::Button::buttonNormal); if (onLed) onLed(); return; } juce::TextButton::mouseUp (e); } };
     juce::OwnedArray<TabBtn> tabs; juce::TextButton resetLoud { "Reset loudness" };
@@ -97,12 +129,107 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
         for (int i = 0; i < NM; ++i)
         {
             auto* b = tabs.add (new TabBtn (mods[i].name)); b->setClickingTogglesState (false); b->onLed = [this, i] { toggleParam (mods[i].onId); repaint(); }; b->setTooltip (String (mods[i].name) + ": " + mods[i].desc + ". Click to open; click the light to turn it on or off.");
-            b->onClick = [this, i] { sel = i; rebuild(); repaint(); }; b->setColour (juce::TextButton::buttonColourId, col::panel); b->setColour (juce::TextButton::textColourOffId, col::text);
+            b->onClick = [this, i] { sel = i; enterView (1); }; b->setColour (juce::TextButton::buttonColourId, col::panel); b->setColour (juce::TextButton::textColourOffId, col::text);
             b->setBounds (rStrip.getX() + 232 + i * 146, rStrip.getY() + 8, 140, 46); addAndMakeVisible (b);
         }
         resetLoud.setBounds (rMeter.getX() + 6, rMeter.getBottom() - 34, rMeter.getWidth() - 12, 26); resetLoud.setColour (juce::TextButton::buttonColourId, col::panel); resetLoud.setTooltip ("Start the Integrated loudness and True peak readings again.");
         resetLoud.onClick = [this] { proc.resetLoudness = true; }; addAndMakeVisible (resetLoud);
-        rebuild(); startTimerHz (30);
+        for (int i = 0; i < 2; ++i) { auto& b = viewBtn[i]; b.setBounds (rStrip.getX() + 8 + i * 110, rStrip.getY() + 8, 104, 46); b.setColour (juce::TextButton::buttonColourId, col::panel); b.setColour (juce::TextButton::textColourOffId, col::text); b.setTooltip (i == 0 ? "Assistant: pick a target, press Learn and the modules are set for your track." : "Modules: every module with its own controls."); b.onClick = [this, i] { enterView (i); }; addAndMakeVisible (b); }
+        buildAssistant(); enterView (0); startTimerHz (30);
+    }
+    static String fmtHz (float f) { return f >= 1000.0f ? String (f / 1000.0f, f >= 10000.0f ? 1 : 2) + " kHz" : String (juce::roundToInt (f)) + " Hz"; }
+    static inline const Rectangle<int> rPage { 44, 154, 1352, 744 };
+    Rectangle<int> targetRow (int k) const { return { rPage.getX() + 10, rPage.getY() + 44 + k * 60, 410, 54 }; }
+    void buildAssistant()
+    {
+        for (int i = 0; i < (int) nl::as::genres().size(); ++i) tgts.push_back (nl::as::genreTarget (i));
+        static const char* const macroIds[9] = { "ma_lufs", "ma_tone", "ma_dyn", "ma_width", "ma_clarity", "ma_warmth", "ma_low", "ma_vocal", "ma_presence" };
+        int y = rPage.getY() + 102; const int mx = rPage.getX() + 456, mw = 440;
+        for (int i = 0; i < 9; ++i)
+        {
+            if (auto* d = findPD (macroIds[i])) { auto* m = macros.add (new MacroSlider (proc.apvts, *d)); m->setBounds (mx, y, mw, 56); addAndMakeVisible (m); }
+            y += 58;
+            if (i == 0)
+            {
+                static const char* const ln[4] = { "Stream -14", "Radio -10", "Club -8", "Hard -6" }; static const float lv[4] = { -14, -10, -8, -6 };
+                for (int k = 0; k < 4; ++k) { auto* b = loudBtn.add (new juce::TextButton (ln[k])); b->setBounds (mx + k * 88, y, 84, 28); b->setColour (juce::TextButton::buttonColourId, col::panel); b->setTooltip (String ("Set the loudness to ") + String (lv[k], 0) + " LUFS."); b->onClick = [this, v = lv[k]] { setParam ("ma_lufs", v); }; addAndMakeVisible (b); }
+                lockLoud.setBounds (mx + 356, y, 84, 28); lockLoud.setButtonText ("Lock"); lockLoud.setTooltip ("Lock loudness: keep this loudness when you pick another target."); addAndMakeVisible (lockLoud); y += 34;
+            }
+        }
+        static const char* const sn[3] = { "Cozy", "Balanced", "Bright" };
+        for (int i = 0; i < 3; ++i) { auto* b = styleBtn.add (new juce::ToggleButton (sn[i])); b->setClickingTogglesState (false); b->setBounds (mx + i * 146, rPage.getY() + 52, 140, 34); if (auto* d = findPD ("ma_style")) b->setTooltip (d->tip); b->onClick = [this, i] { setParam ("ma_style", (float) i); }; addAndMakeVisible (b); }
+        for (int i = 0; i < 9; ++i)
+        {
+            auto* b = incBtn.add (new juce::ToggleButton (nameOfMod (incIds[i]))); b->setBounds (rPage.getX() + 916 + (i % 3) * 144, rPage.getY() + 50 + (i / 3) * 38, 138, 32);
+            if (auto* d = findPD (String ("ma_inc_") + incIds[i])) { b->setTooltip (d->tip); incAtt.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, d->id, *b)); } addAndMakeVisible (b);
+        }
+        learnBtn.setBounds (rPage.getX() + 916, rPage.getY() + 176, 428, 54); learnBtn.setColour (juce::TextButton::buttonColourId, col::orchid.withAlpha (0.55f)); learnBtn.setColour (juce::TextButton::textColourOffId, col::text);
+        learnBtn.setTooltip ("Play the loudest part of your song, then press this. The plugin listens to what came through, compares it with the target and sets every module you let it set."); learnBtn.onClick = [this] { proc.learnStart (true); }; addAndMakeVisible (learnBtn);
+        undoBtn.setBounds (rPage.getX() + 916, rPage.getY() + 238, 200, 32); undoBtn.setColour (juce::TextButton::buttonColourId, col::panel); undoBtn.setTooltip ("Put every module back as it was before Learn."); undoBtn.onClick = [this] { proc.learnUndo(); }; addAndMakeVisible (undoBtn);
+        pgPrev.setBounds (rPage.getX() + 10, rPage.getY() + 656, 60, 32); pgNext.setBounds (rPage.getX() + 360, rPage.getY() + 656, 60, 32);
+        for (auto* b : { &pgPrev, &pgNext }) { b->setColour (juce::TextButton::buttonColourId, col::panel); addAndMakeVisible (b); }
+        pgPrev.onClick = [this] { tPage = std::max (0, tPage - 1); repaint(); }; pgNext.onClick = [this] { tPage = std::min (((int) tgts.size() - 1) / perPage, tPage + 1); repaint(); };
+    }
+    static String nameOfMod (const char* id) { for (const auto& m : mods) if (String (m.id) == id) return m.name; return id; }
+    void enterView (int v)
+    {
+        view = v; for (auto& b : viewBtn) b.setToggleState (false, juce::dontSendNotification);
+        const bool a = (v == 0);
+        for (auto* c : macros) c->setVisible (a); for (auto* c : incBtn) c->setVisible (a); for (auto* c : styleBtn) c->setVisible (a); for (auto* c : loudBtn) c->setVisible (a);
+        for (auto* c : { (juce::Component*) &learnBtn, (juce::Component*) &undoBtn, (juce::Component*) &pgPrev, (juce::Component*) &pgNext, (juce::Component*) &lockLoud }) c->setVisible (a);
+        if (a) { batt.clear(); catt.clear(); ctl.clear(); } else rebuild();
+        repaint();
+    }
+    void selectTarget (int idx)
+    {
+        setParam ("ma_target", (float) idx); if (! lockLoud.getToggleState()) setParam ("ma_lufs", juce::jlimit (-16.0f, -4.0f, tgts[(size_t) idx].lufs));
+    }
+    String changeText (const String& id) const
+    {
+        if (pv (id + "_on") < 0.5f) return "off";
+        if (id == "reb") { String t; for (int j = 0; j < 4; ++j) { const float g = pv (String ("reb_") + rebId[j]), p = pv (String ("reb_p") + rebId[j]); if (std::abs (g) >= 0.1f || p > 0) t += (t.isEmpty() ? "" : ", ") + String (rebName[j]).toLowerCase() + " " + String (g, 1) + " dB"; } return t.isEmpty() ? "unchanged" : t; }
+        if (id == "eq") { String t; for (int i = 0; i < 8; ++i) { const String b = "eq" + String (i + 1) + "_"; if (pv (b + "on") > 0.5f && std::abs (pv (b + "g")) >= 0.3f) t += (t.isEmpty() ? "" : ", ") + fmtHz (pv (b + "f")) + " " + (pv (b + "g") > 0 ? "+" : "") + String (pv (b + "g"), 1); } return t.isEmpty() ? "flat" : t; }
+        if (id == "res") return "depth " + String (juce::roundToInt (pv ("res_depth"))) + "%, aimed at " + fmtHz (pv ("res_lo")) + " to " + fmtHz (pv ("res_hi"));
+        if (id == "low") return "mono < " + fmtHz (pv ("low_mono")) + ", punch " + String (juce::roundToInt (pv ("low_punch"))) + "%";
+        if (id == "mb") return "ratio " + String (pv ("mb2_ra"), 1) + ":1, threshold " + String (juce::roundToInt (pv ("mb2_th"))) + " dB";
+        if (id == "tr") return "punch " + String (juce::roundToInt (pv ("tr_punch"))) + "%, sustain " + String (juce::roundToInt (pv ("tr_sus"))) + "%";
+        if (id == "warm") { static const char* mn[3] = { "tape", "tube", "transistor" }; return String (mn[juce::jlimit (0, 2, (int) pv ("warm_mode"))]) + " " + String (juce::roundToInt (pv ("warm_drive"))) + "%, top " + String (juce::roundToInt (pv ("warm_amt4"))) + "%"; }
+        if (id == "width") return String (juce::roundToInt (pv ("width_w1"))) + "% / " + String (juce::roundToInt (pv ("width_w2"))) + "% / " + String (juce::roundToInt (pv ("width_w3"))) + "% / " + String (juce::roundToInt (pv ("width_w4"))) + "%";
+        return "push " + String (pv ("max_gain") > 0 ? "+" : "") + String (pv ("max_gain"), 1) + " dB, clip " + String (juce::roundToInt (pv ("max_clip"))) + "%, ceiling " + String (pv ("max_ceil"), 1);
+    }
+    void paintAssistant (juce::Graphics& g)
+    {
+        auto panel = [&] (Rectangle<int> r, const char* title) { g.setColour (col::panel); g.fillRoundedRectangle (r.toFloat(), 8.0f); g.setColour (col::line); g.drawRoundedRectangle (r.toFloat(), 8.0f, 1.0f); g.setColour (col::sky); g.setFont (fnt (17.0f)); g.drawText (title, r.getX() + 14, r.getY() + 8, r.getWidth() - 28, 30, juce::Justification::centredLeft); };
+        panel ({ rPage.getX(), rPage.getY(), 430, 744 }, "Target"); panel ({ rPage.getX() + 446, rPage.getY(), 454, 744 }, "How it should sound"); panel ({ rPage.getX() + 910, rPage.getY(), 442, 744 }, "Assistant may set");
+        // targets
+        const int cur = (int) pv ("ma_target");
+        for (int k = 0; k < perPage; ++k)
+        {
+            const int idx = tPage * perPage + k; if (idx >= (int) tgts.size()) break; const auto r = targetRow (k); const auto& t = tgts[(size_t) idx];
+            g.setColour (idx == cur ? col::orchid.withAlpha (0.28f) : col::bg); g.fillRoundedRectangle (r.toFloat(), 6.0f); g.setColour (idx == cur ? col::orchid.brighter (0.5f) : col::line); g.drawRoundedRectangle (r.toFloat(), 6.0f, 1.2f);
+            g.setColour (col::text); g.setFont (fnt (18.0f, true)); g.drawText (t.name, r.getX() + 12, r.getY() + 6, 250, 24, juce::Justification::centredLeft);
+            g.setColour (col::dim); g.setFont (fnt (13.0f)); g.drawText ("genre target (formula) | " + String (t.lufs, 1) + " LUFS", r.getX() + 12, r.getY() + 32, 270, 20, juce::Justification::centredLeft);
+            juce::Path p; for (int i = 0; i < nl::as::NB; ++i) { const float x = (float) r.getRight() - 132.0f + (float) i / (nl::as::NB - 1) * 120.0f, y = juce::jlimit ((float) r.getY() + 4.0f, (float) r.getBottom() - 4.0f, (float) r.getCentreY() - t.bands[i] * 1.6f); if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y); }
+            g.setColour (col::mint); g.strokePath (p, juce::PathStrokeType (2.0f));
+        }
+        g.setColour (col::dim); g.setFont (mono (13.0f)); g.drawText (String (tPage + 1) + " / " + String (((int) tgts.size() - 1) / perPage + 1), rPage.getX() + 80, rPage.getY() + 656, 270, 32, juce::Justification::centred);
+        g.setColour (col::dim); g.setFont (fnt (13.0f)); g.drawFittedText ("Genre targets are a starting point made from a formula, not a measurement. Reference tracks of your own come later.", rPage.getX() + 14, rPage.getY() + 696, 400, 38, juce::Justification::topLeft, 2);
+        // right: status and what changed
+        const bool busy = proc.learnBusy(); learnBtn.setEnabled (! busy); learnBtn.setButtonText (busy ? "Listening..." : (proc.learnedOnce() ? "Learn again" : "Learn my track"));
+        g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawText ("Heard " + String (proc.capturedSeconds(), 1) + " s of your track", rPage.getX() + 1130, rPage.getY() + 238, 210, 32, juce::Justification::centredRight);
+        g.setColour (col::text); g.setFont (fnt (14.0f)); const String m = proc.learnMessage();
+        g.drawFittedText (m.isEmpty() ? String ("Play the loudest part of your song through the plugin, then press Learn. The plugin listens to what comes in, guesses the genre, compares the tone, punch, width and loudness with the target and sets the modules you left switched on. Nothing is sent anywhere.") : m, Rectangle<int> (rPage.getX() + 922, rPage.getY() + 280, 420, 150), juce::Justification::topLeft, 10, 1.0f);
+        for (int i = 0; i < 9; ++i)
+        {
+            const auto r = Rectangle<int> (rPage.getX() + 922 + (i % 2) * 212, rPage.getY() + 436 + (i / 2) * 60, 206, 54); const String id = incIds[i];
+            g.setColour (pv (id + "_on") > 0.5f ? col::bg : col::bg.darker()); g.fillRoundedRectangle (r.toFloat(), 6.0f); g.setColour (col::line); g.drawRoundedRectangle (r.toFloat(), 6.0f, 1.0f);
+            g.setColour (pv (id + "_on") > 0.5f ? col::mint : col::dim); g.setFont (fnt (14.0f, true)); g.drawText (nameOfMod (incIds[i]), r.getX() + 8, r.getY() + 3, r.getWidth() - 16, 18, juce::Justification::centredLeft);
+            g.setColour (col::dim); g.setFont (fnt (12.0f)); g.drawFittedText (changeText (id), r.getX() + 8, r.getY() + 21, r.getWidth() - 16, 28, juce::Justification::topLeft, 2);
+        }
+    }
+    void assistantClick (const juce::MouseEvent& e)
+    {
+        for (int k = 0; k < perPage; ++k) { const int idx = tPage * perPage + k; if (idx < (int) tgts.size() && targetRow (k).contains (e.getPosition())) { selectTarget (idx); repaint(); return; } }
     }
     ~Content() override { stopTimer(); }
 
@@ -190,15 +317,18 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
         // header: wordmark in the Rave Nine colours
         { juce::ColourGradient gr (col::mint, 70, 0, col::pink, 300, 0, false); gr.addColour (0.5, col::orchid); g.setGradientFill (gr); g.setFont (juce::Font (juce::FontOptions (34.0f, juce::Font::bold | juce::Font::italic))); g.drawText ("NINE LIVES", 70, 4, 260, 40, juce::Justification::centredLeft);
           g.setColour (col::sky); g.setFont (fnt (16.0f)); g.drawText ("Studio 87", 268, 12, 100, 26, juce::Justification::centredLeft);
-          g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawText ("development build " + String (JucePlugin_VersionString) + "  |  Modules page only; Assistant, Repair and presets are not ported yet", 380, 12, 1180, 26, juce::Justification::centredRight); }
+          g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawText ("development build " + String (JucePlugin_VersionString) + "  |  Assistant and Modules pages; Repair and presets are not ported yet", 380, 12, 1180, 26, juce::Justification::centredRight); }
         g.setColour (col::line); g.drawLine (26.0f, 47.0f, (float) designW - 26.0f, 47.0f);
-        g.setColour (col::title); g.setFont (fnt (20.0f)); g.drawText ("Modules", rStrip.getX() + 16, rStrip.getY() + 8, 200, 46, juce::Justification::centredLeft);
+        if (view == 1)
+        {
         // module title
         g.setColour (pv (mods[sel].onId) > 0.5f ? col::mint : Colour (0xff444444)); g.fillEllipse ((float) rHead.getX() + 2.0f, (float) rHead.getY() + 8.0f, 14.0f, 14.0f);
         g.setColour (col::title); g.setFont (fnt (24.0f)); g.drawText (mods[sel].name, rHead.getX() + 24, rHead.getY(), 200, 30, juce::Justification::centredLeft);
         g.setColour (col::sky); g.setFont (fnt (15.0f)); g.drawText (mods[sel].desc, rHead.getX() + 30 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (fnt (24.0f), mods[sel].name)), rHead.getY() + 2, 700, 30, juce::Justification::centredLeft);
         g.setColour (col::disp); g.fillRoundedRectangle (rDisp.toFloat(), 8.0f); g.setColour (col::line); g.drawRoundedRectangle (rDisp.toFloat(), 8.0f, 1.0f);
         g.setColour (col::panel); g.fillRoundedRectangle (rCtl.toFloat(), 8.0f); g.setColour (col::line); g.drawRoundedRectangle (rCtl.toFloat(), 8.0f, 1.0f);
+        }
+        else { g.setColour (col::title); g.setFont (fnt (24.0f)); g.drawText ("Assistant", rHead.getX() + 6, rHead.getY(), 200, 30, juce::Justification::centredLeft); g.setColour (col::sky); g.setFont (fnt (15.0f)); g.drawText ("pick a target, press Learn, and every module is set for your track", rHead.getX() + 150, rHead.getY() + 2, 800, 30, juce::Justification::centredLeft); }
         g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawText ("Studio 87 | Nine Lives", rFoot.getX() + 20, rFoot.getY(), 400, rFoot.getHeight(), juce::Justification::centredLeft);
         g.drawText (String (juce::roundToInt (100.0 * ed.getWidth() / (double) defaultW)) + "%  |  double click a wood cheek for 100%", rFoot.getRight() - 520, rFoot.getY(), 500, rFoot.getHeight(), juce::Justification::centredRight);
     }
@@ -305,11 +435,13 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
     }
     void paintOverChildren (juce::Graphics& g) override
     {
-        for (int i = 0; i < NM; ++i) { const auto b = tabs[i]->getBounds(); const bool on = pv (mods[i].onId) > 0.5f; if (i == sel) { g.setColour (col::orchid); g.drawRoundedRectangle (b.toFloat().expanded (2.0f), 8.0f, 2.0f); } g.setColour (on ? col::mint : Colour (0xff444444)); g.fillEllipse ((float) b.getX() + 12.0f, (float) b.getCentreY() - 6.0f, 12.0f, 12.0f); }
+        { const auto vb = viewBtn[view].getBounds(); g.setColour (col::mint); g.drawRoundedRectangle (vb.toFloat().expanded (2.0f), 8.0f, 2.0f); }
+        for (int i = 0; i < NM; ++i) { const auto b = tabs[i]->getBounds(); const bool on = pv (mods[i].onId) > 0.5f; if (i == sel && view == 1) { g.setColour (col::orchid); g.drawRoundedRectangle (b.toFloat().expanded (2.0f), 8.0f, 2.0f); } g.setColour (on ? col::mint : Colour (0xff444444)); g.fillEllipse ((float) b.getX() + 12.0f, (float) b.getCentreY() - 6.0f, 12.0f, 12.0f); }
     }
     void paint (juce::Graphics& g) override
     {
         paintFrame (g); const String m = mods[sel].id;
+        if (view == 0) { paintAssistant (g); paintMeters (g); return; }
         if (m == "eq") paintEq (g); else if (m == "reb") paintReb (g); else if (m == "res") paintRes (g); else paintScope (g, m == "max");
         if (m == "tr") { g.setColour (col::yel); g.setFont (mono (13.0f)); g.drawText ("punch stage pulling " + String (proc.clawGr[0].load(), 1) + " dB | sustain stage pulling " + String (proc.clawGr[1].load(), 1) + " dB", rDisp.getX() + 46, rDisp.getBottom() - 46, 700, 16, juce::Justification::centredLeft); }
         paintMeters (g);
@@ -320,7 +452,7 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
     void setParam (const String& id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); }
     void mouseDown (const juce::MouseEvent& e) override
     {
-        dragBand = -1; rebDrag = -1;
+        dragBand = -1; rebDrag = -1; if (view == 0) { assistantClick (e); return; }
         if (String (mods[sel].id) == "reb") { const int j = rebCol (e.position); if (j >= 0) { rebDrag = j; rebG0 = pv (String ("reb_") + rebId[j]); rebY0 = e.position.y; if (auto* p = proc.apvts.getParameter (String ("reb_") + rebId[j])) p->beginChangeGesture(); } return; }
         if (String (mods[sel].id) != "eq" || ! rDisp.contains (e.getPosition())) return;
         float best = 22.0f; for (int i = 0; i < 8; ++i) { const String b = "eq" + String (i + 1) + "_"; const float d = e.position.getDistanceFrom ({ fx (pv (b + "f"), rDisp), yDb (pv (b + "on") > 0.5f ? pv (b + "g") : 0.0f, rDisp) }); if (d < best) { best = d; dragBand = i; } }
@@ -336,12 +468,14 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
     void mouseUp (const juce::MouseEvent&) override { if (rebDrag >= 0) { if (auto* p = proc.apvts.getParameter (String ("reb_") + rebId[rebDrag])) p->endChangeGesture(); rebDrag = -1; } if (dragBand >= 0 && dragMoved) { const String b = "eq" + String (dragBand + 1) + "_"; for (const char* s : { "f", "g" }) if (auto* p = proc.apvts.getParameter (b + s)) p->endChangeGesture(); } dragBand = -1; }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
+        if (view == 0) return;
         if (String (mods[sel].id) == "reb") { const int j = rebCol (e.position); if (j >= 0) { const String id = String ("reb_p") + rebId[j]; setParam (id, juce::jlimit (0.0f, 100.0f, pv (id) + (w.deltaY > 0 ? 5.0f : -5.0f))); } return; }
         if (String (mods[sel].id) == "eq" && rDisp.contains (e.getPosition())) { const String id = "eq" + String (eqBand + 1) + "_q"; setParam (id, juce::jlimit (0.3f, 6.0f, pv (id) * (w.deltaY > 0 ? 1.1f : 0.9f))); }
     }
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
         if (e.x < 26 || e.x > designW - 26) { ed.setSize (defaultW, defaultH); return; }
+        if (view == 0) return;
         if (String (mods[sel].id) == "reb") { const int j = rebCol (e.position); if (j >= 0) { setParam (String ("reb_") + rebId[j], 0.0f); setParam (String ("reb_p") + rebId[j], 0.0f); } return; }
         if (rHead.contains (e.getPosition()) && e.x < rHead.getX() + 24) return;
     }
@@ -349,11 +483,15 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
     void clickLed (juce::Point<int> p)
     {
         auto toggle = [this] (const char* id) { toggleParam (id); };
-        if (Rectangle<int> (rHead.getX() - 4, rHead.getY() + 2, 26, 26).contains (p)) toggle (mods[sel].onId);
+        if (view == 1 && Rectangle<int> (rHead.getX() - 4, rHead.getY() + 2, 26, 26).contains (p)) toggle (mods[sel].onId);
     }
     void timerCallback() override
     {
         if (! isShowing() && ! NineLivesEditor::alwaysAnimate) return; // pause the meters while the window is hidden
+        if (proc.learnReady()) proc.learnFinish();
+        if (proc.maDirty.load() && proc.learnedOnce() && ! proc.learnBusy()) { proc.maDirty = false; rematchIn = 20; } // a control moved after Learn: match again once it rests for a moment
+        if (rematchIn > 0 && --rematchIn == 0) proc.learnStart (false);
+        for (int i = 0; i < 3; ++i) styleBtn[i]->setToggleState ((int) pv ("ma_style") == i, juce::dontSendNotification);
         for (int c = 0; c < 2; ++c) { const float i = nl::g2db (proc.inPk[c].exchange (0.0f)), o = nl::g2db (proc.outPk[c].exchange (0.0f)); mIn[c] = std::max (i, mIn[c] - 1.5f); mOut[c] = std::max (o, mOut[c] - 1.5f); }
         const float lv[4] = { mIn[0], mIn[1], mOut[0], mOut[1] }; for (int i = 0; i < 4; ++i) { if (lv[i] >= hold[i]) { hold[i] = lv[i]; holdT[i] = 45; } else if (--holdT[i] < 0) hold[i] = std::max (-100.0f, hold[i] - 1.0f); }
         const float gr = -nl::g2db (proc.limGr.exchange (1.0f)), sh = nl::g2db (proc.clipShave.exchange (1.0f)); grNow += (gr - grNow) * 0.2f; shaveNow += (sh - shaveNow) * 0.2f;

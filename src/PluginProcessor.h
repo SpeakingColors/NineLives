@@ -1,6 +1,8 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "nl/Dsp.h"
+#include "nl/Assistant.h"
+#include <thread>
 #include "Parameters.h"
 
 namespace ninelives
@@ -34,8 +36,28 @@ public:
     std::atomic<bool> resetLoudness { false };
     float v (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
 
+    // ---- assistant: the plugin keeps the last 40 s of what comes in; Learn listens to the loudest part and sets the modules
+    ~NineLivesProcessor() override;
+    void learnStart (bool fresh);              // message thread; fresh = listen to the captured audio again, otherwise reuse the last listened part
+    void learnFinish();                        // message thread: copies a finished result into the parameters
+    void learnUndo();                          // message thread: puts back what Learn changed
+    bool learnBusy() const { return learnState.load() == 1; }
+    bool learnReady() const { return learnState.load() == 2; }
+    bool learnedOnce() const { return haveWin.load(); }
+    bool learnCanUndo() const { return ! learnPrev.empty(); }
+    float capturedSeconds() const { return sampleRate > 0 ? (float) capFill.load() / (float) sampleRate : 0.0f; }
+    juce::String learnMessage() const { const juce::ScopedLock sl (msgLock); return msg; }
+    std::atomic<bool> maDirty { false };       // an assistant control moved (set from parameterChanged)
+
 private:
     void pull();
+    void setMessage (const juce::String& m) { const juce::ScopedLock sl (msgLock); msg = m; }
+    void setParamIndex (size_t i, float value);
+    struct MaListener;
+    std::unique_ptr<MaListener> maListener;
+    std::vector<float> capL, capR; std::atomic<int> capPos { 0 }, capFill { 0 }; double sampleRate = 44100;
+    std::atomic<int> learnState { 0 }; std::atomic<bool> haveWin { false }; std::unique_ptr<std::thread> worker;
+    std::vector<float> learnOut, learnPrev; nl::as::Buf lastWin; juce::CriticalSection msgLock; juce::String msg; size_t engineCount = 0;
     nl::Engine engine;
     std::vector<std::atomic<float>*> raw; // same order as params()
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NineLivesProcessor)

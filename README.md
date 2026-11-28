@@ -15,7 +15,7 @@ Early development. Two things exist:
 1. **The mockup** in `docs/mockups/` (open the HTML file in a browser). It runs a real audio engine in the browser and is the design the plugin is built to: Assistant, Repair and Modules pages, demo tracks.
 2. **A development plugin build** (VST3 and standalone, built by GitHub Actions for Linux, Windows and macOS). It has the C++ sound engine and the Modules page for all nine modules: Rebalance (simple split for now), EQ (with dynamic bands), Softer Paws, Low End, MultiPaw, ClawShaper, Warmth (per band plus focus band), Width and the Maximizer (4x oversampled clipper plus 5 ms lookahead limiter), with loudness and true peak meters.
 
-Not in the plugin window yet: the Assistant page (its engine is done and tested), the Repair page, presets, installers and the manual. There is no release yet; development builds are on the Actions tab. Reported latency is 321 samples at 44.1 kHz (limiter 220, clipper oversampling 53, Warmth oversampling 48).
+Not in the plugin window yet: the Repair page, presets, installers and the manual. There is no release yet; development builds are on the Actions tab. Reported latency is 321 samples at 44.1 kHz (limiter 220, clipper oversampling 53, Warmth oversampling 48).
 
 ![Nine Lives plugin window, Rebalance page (rendered from the real plugin)](docs/plugin-window-rebalance.png)
 ![Nine Lives plugin window, Softer Paws page (rendered from the real plugin)](docs/plugin-window-softer-paws.png)

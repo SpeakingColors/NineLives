@@ -2,6 +2,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <vector>
+#include "nl/Assistant.h"
 
 namespace ninelives
 {
@@ -94,6 +95,22 @@ inline const std::vector<PD>& params()
         p.push_back ({ "tr_dry", "Dry", "tr", 0, 100, 0, Lin, "%", {}, "Level of the untouched signal mixed back in.", sky });
         p.push_back ({ "tr_wet", "Wet", "tr", 0, 100, 100, Lin, "%", {}, "Level of the shaped signal.", mint });
         p.push_back ({ "low_punch", "Punch", "low", 0, 100, 0, Lin, "%", {}, "Tightens and punches the mono lows: a gentle compressor on everything below the mono frequency. 0 leaves the lows alone.", pink }); // added after the first release: appended so old saves keep loading
+        // Assistant (group "ma"): what the person asks for. Not read by the sound engine; appended after the engine parameters so old saves keep loading.
+        { juce::StringArray g; for (const auto& x : nl::as::genres()) g.add (x.name);
+          p.push_back ({ "ma_target", "Target", "ma", 0, (float) g.size() - 1.0f, 0, Choice, "", g, "The sound to aim for. The genre targets are a starting point made from a formula (a rule of thumb), not a measurement.", mint }); }
+        p.push_back ({ "ma_lufs", "Loudness", "ma", -16, -4, -9, Lin, "LUFS", {}, "How loud the master will be (integrated LUFS). Streaming apps turn loud songs down to about -14; clubs and hard dance often sit between -8 and -5. Moves the Maximizer.", pink });
+        p.push_back ({ "ma_tone", "Tone match", "ma", 0, 100, 80, Lin, "%", {}, "How closely the EQ follows the target tone balance. 0 = leave the tone alone.", mint });
+        p.push_back ({ "ma_dyn", "Dynamics match", "ma", 0, 100, 50, Lin, "%", {}, "How closely MultiPaw matches the punch and density of the target (peak to loudness ratio).", mint });
+        p.push_back ({ "ma_width", "Width match", "ma", 0, 100, 50, Lin, "%", {}, "How closely the Width module matches the stereo width of the target, per band. The low end stays mono.", mint });
+        p.push_back ({ "ma_clarity", "Clarity", "ma", 0, 100, 30, Lin, "%", {}, "Softer Paws depth: calms harsh, ringing frequencies only when they poke out.", mint });
+        p.push_back ({ "ma_warmth", "Warmth", "ma", 0, 100, 20, Lin, "%", {}, "Gentle saturation for weight and glue.", yel });
+        p.push_back ({ "ma_low", "Low end", "ma", -6, 6, 0, Lin, "dB", {}, "More or less bass weight, on top of the match.", yel });
+        p.push_back ({ "ma_vocal", "Vocals", "ma", -6, 6, 0, Lin, "dB", {}, "Push only the vocal forward or tuck it back (Rebalance). Fine tune it on the Rebalance page.", yel });
+        p.push_back ({ "ma_presence", "Presence", "ma", -6, 6, 0, Lin, "dB", {}, "Brings vocals and leads forward (around 3 kHz) or tucks them back.", yel });
+        p.push_back ({ "ma_strength", "Strength", "ma", 0, 100, 100, Lin, "%", {}, "Overall strength of every match move.", mint });
+        p.push_back ({ "ma_style", "Style", "ma", 0, 2, 1, Choice, "", { "Cozy", "Balanced", "Bright" }, "Cozy: warmer, a bit darker top, more saturation. Balanced: follows the target. Bright: more air and sparkle, less saturation.", sky });
+        for (const char* m : { "reb", "eq", "res", "low", "mb", "tr", "warm", "width", "max" })
+            p.push_back ({ juce::String ("ma_inc_") + m, juce::String ("Assistant may set ") + m, "ma", 0, 1, 1, Bool, "", {}, "Let the assistant set this module. Switch it off to leave the module exactly as you set it.", mint });
         return p;
     }();
     return v;
@@ -118,6 +135,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
                     if (unit == "Hz") return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
                     if (unit == "dB") return (v > 0.04f ? "+" : "") + juce::String (v, 1) + " dB";
                     if (unit == "%") return juce::String (juce::roundToInt (v)) + "%";
+                    if (unit == "LUFS") return juce::String (v, 1) + " LUFS";
                     if (unit == "ms") return juce::String (v, v < 10.0f ? 1 : 0) + " ms";
                     if (unit == ":1") return juce::String (v, 1) + ":1";
                     return juce::String (v, 2); })));
