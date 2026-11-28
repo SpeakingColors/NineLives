@@ -142,7 +142,7 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
         }
         else if (m == "res") { addGroup ("Amount", x); addKnob ("res_depth", "Depth", x); addKnob ("res_sharp", "Sharpness", x); x += 14; addGroup ("Where it looks", x); addKnob ("res_lo", "Focus low", x); addKnob ("res_hi", "Focus high", x); x += 14; addGroup ("Speed", x); addKnob ("res_att", "Attack", x); addKnob ("res_rel", "Release", x); }
         else if (m == "tr") { addGroup ("Shape", x); addKnob ("tr_punch", "Punch", x); addKnob ("tr_sus", "Sustain", x); x += 14; addGroup ("Mix", x); addKnob ("tr_dry", "Dry", x); addKnob ("tr_wet", "Wet", x); }
-        else if (m == "low") { addGroup ("Low end", x); addKnob ("low_mono", "Mono below", x); addKnob ("low_bal", "Balance", x); addKnob ("low_sub", "Sub", x); }
+        else if (m == "low") { addGroup ("Low end", x); addKnob ("low_mono", "Mono below", x); addKnob ("low_bal", "Balance", x); addKnob ("low_sub", "Sub", x); addKnob ("low_punch", "Punch", x); }
         else if (m == "mb")
         {
             const String b = "mb" + String (mbBand + 1) + "_";

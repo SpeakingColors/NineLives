@@ -40,6 +40,7 @@ void NineLivesProcessor::pull()
     e.reb.on = b(); for (auto& g : e.reb.g) g = f(); for (auto& g : e.reb.pc) g = f();
     e.res.on = b(); e.res.depth = f(); e.res.sharp = f(); e.res.lo = f(); e.res.hi = f(); e.res.att = f(); e.res.rel = f();
     e.tr.on = b(); e.tr.punch = f(); e.tr.sus = f(); e.tr.dry = f(); e.tr.wet = f();
+    e.low.punch = f();
     jassert (i == raw.size());
 }
 

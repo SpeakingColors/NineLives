@@ -196,17 +196,19 @@ struct Eq
 // ---------------------------------------------------------------- Low End: mono below a frequency, balance, sub weight
 struct LowEnd
 {
-    bool on = true; float mono = 110, bal = 0, sub = 0;
-    double fs = 44100; LR4 lp, hp; Biquad subF; float cm = -1, cs = -99;
+    bool on = true; float mono = 110, bal = 0, sub = 0, punch = 0;
+    double fs = 44100; LR4 lp, hp; Biquad subF; float cm = -1, cs = -99; Comp cp;
     LowEnd() { hp.high = true; }
-    void prepare (double sr) { fs = sr; lp.reset(); hp.reset(); subF.reset(); cm = -1; cs = -99; }
+    void prepare (double sr) { fs = sr; lp.reset(); hp.reset(); subF.reset(); cm = -1; cs = -99; cp.prepare (sr); cp.kn = 6; cp.at = 28; cp.re = 140; }
     inline void process (float& l, float& r)
     {
         if (! on) return;
         if (cm != mono) { cm = mono; lp.set (fs, std::max (20.0f, mono)); hp.set (fs, std::max (20.0f, mono)); }
         if (cs != sub) { cs = sub; subF.peaking (fs, 48.0, 1.1, sub); }
         const float sl = subF.tick (l, 0), sr = subF.tick (r, 1);
-        const float lo = 0.5f * (lp.tick (sl, 0) + lp.tick (sr, 1)) * db2g (bal);
+        float lo = 0.5f * (lp.tick (sl, 0) + lp.tick (sr, 1));
+        if (punch > 0.0f) { const float p = punch / 100.0f; cp.th = -12.0f - 18.0f * p; cp.ra = 1.0f + 3.0f * p; cp.mk = 1.5f * p; lo *= cp.gain (std::abs (lo)); }
+        lo *= db2g (bal);
         l = lo + hp.tick (sl, 0); r = lo + hp.tick (sr, 1);
     }
 };
@@ -436,12 +438,12 @@ struct Width
 inline float softClip (float x, float T, float t) { const float a = std::abs (x); if (a <= t) return x; const float y = t + (T - t) * std::tanh ((a - t) / (T - t)); return x < 0 ? -y : y; }
 struct Limiter
 {
-    int N = 221; std::vector<float> d0, d1, gq, rq; std::vector<double> dq; int h = 0, t = 0, i = 0; double n = 0, rsum = 0; float r = 1, minG = 1;
+    int N = 221; std::vector<float> d0, d1, gq, rq; std::vector<double> dq; int h = 0, t = 0, i = 0; double n = 0, rsum = 0, gSum = 0; float r = 1, minG = 1;
     void prepare (double fs, double lookSeconds = 0.005)
     {
         N = std::max (8, (int) std::lround (lookSeconds * fs));
         d0.assign ((size_t) N, 0.0f); d1.assign ((size_t) N, 0.0f); gq.assign ((size_t) N, 1.0f); rq.assign ((size_t) N, 1.0f); dq.assign ((size_t) N + 1, 0.0);
-        h = t = i = 0; n = 0; rsum = N; r = 1; minG = 1;
+        h = t = i = 0; n = 0; rsum = N; r = 1; minG = 1; gSum = 0;
     }
     int latency() const { return N - 1; }
     inline void process (float& l, float& rr, float thr, float relCoef)
@@ -455,15 +457,15 @@ struct Limiter
         rsum += r - rq[(size_t) i]; rq[(size_t) i] = r;
         if (i == 0) { rsum = 0; for (float v : rq) rsum += v; }
         const float sg = std::min (1.0f, (float) (rsum / N)); const int j = (i + 1) % N;
-        const float ol = d0[(size_t) j] * sg, orr = d1[(size_t) j] * sg; d0[(size_t) i] = l; d1[(size_t) i] = rr; i = j; n += 1; if (sg < minG) minG = sg;
+        const float ol = d0[(size_t) j] * sg, orr = d1[(size_t) j] * sg; d0[(size_t) i] = l; d1[(size_t) i] = rr; i = j; n += 1; if (sg < minG) minG = sg; gSum += sg;
         l = ol; rr = orr;
     }
 };
 struct Maximizer
 {
     bool on = true; float gain = 0, clip = 0, ceil = -1, chr = 50; int mode = 0; /* 0 clean, 1 punch, 2 loud, 3 warm */ bool tp = true;
-    double fs = 44100; Limiter lim; Os4 os[2]; float sg = 1, shave = 1;
-    void prepare (double sr) { fs = sr; lim.prepare (sr); os[0].reset(); os[1].reset(); sg = db2g (gain); }
+    double fs = 44100; Limiter lim; Os4 os[2]; float sg = 1, shave = 1; double cErr = 0, cEn = 0; // clipper statistics (energy removed, energy in) for the assistant
+    void prepare (double sr) { fs = sr; lim.prepare (sr); os[0].reset(); os[1].reset(); sg = db2g (gain); cErr = cEn = 0; shave = 1; }
     int latency() const { return lim.latency() + Os4::latency(); }
     inline void process (float& l, float& r)
     {
@@ -478,7 +480,9 @@ struct Maximizer
             for (int i = 0; i < 4; ++i)
             {
                 const float a = std::max (std::abs (ul[i]), std::abs (ur[i]));
+                const float pl = ul[i], pr = ur[i];
                 ul[i] = softClip (ul[i], T, t); ur[i] = softClip (ur[i], T, t);
+                cErr += (double) (pl - ul[i]) * (pl - ul[i]) + (double) (pr - ur[i]) * (pr - ur[i]); cEn += (double) pl * pl + (double) pr * pr;
                 const float b = std::max (std::abs (ul[i]), std::abs (ur[i])); if (a > b && b > 0 && a / b > shave) shave = a / b;
             }
         }

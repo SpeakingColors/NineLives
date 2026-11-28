@@ -1,5 +1,6 @@
 // Tests of the sound engine without JUCE. Run: sh tests/run.sh
 #include "nl/Dsp.h"
+#include "nl/Assistant.h"
 #include <cstdio>
 #include <random>
 using namespace nl;
@@ -138,5 +139,60 @@ int main()
     // 18. the whole chain reports the latency it really has (measured with the maximizer, the only part that must be a pure delay at defaults)
     { Maximizer m; m.prepare (FS); std::vector<float> h; for (int i = 0; i < 1200; ++i) { float l = i == 100 ? 0.3f : 0.0f, r = l; m.process (l, r); h.push_back (l); } size_t pk = 0; for (size_t i = 0; i < h.size(); ++i) if (std::abs (h[i]) > std::abs (h[pk])) pk = i; CHECK ((int) pk == 100 + m.latency(), "maximizer impulse at %d, reports %d", (int) pk - 100, m.latency()); }
     { Engine e; e.prepare (FS); CHECK (e.latency() == e.max.latency() + Warmth::latency(), "engine latency adds up"); }
+    // 19. low end punch: zero leaves the sound alone, full punch tucks a loud low note
+    {
+        auto lv = [&] (float punch) { LowEnd w; w.prepare (FS); w.punch = punch; double e = 0; for (int i = 0; i < 44100; ++i) { float l = 0.5f * (float) std::sin (2 * kPi * 60.0 * i / FS), r = l; w.process (l, r); if (i > 22050) e += (double) l * l; } return 10 * std::log10 (e / 22050.0 + 1e-20); };
+        const double a = lv (0), b = lv (100); CHECK (a - b > 1.0, "low end punch 100 tucks a loud 60 Hz note by only %.2f dB", a - b);
+    }
+    // 20. genre targets: 20 curves, each centred, and the hardstyle low bump is there
+    {
+        using namespace as; CHECK (genres().size() == 20, "genre count %d", (int) genres().size());
+        for (size_t g = 0; g < genres().size(); ++g) { const Target t = genreTarget ((int) g); double s = 0; int n = 0; for (int i = 0; i < NB; ++i) if (bandHz (i) >= 100 && bandHz (i) <= 8000) { s += t.bands[i]; ++n; } CHECK (std::abs (s / n) < 1e-3, "genre %s mean %.4f", genres()[g].id, s / n); }
+        const Target h = genreTarget (1); auto at = [&] (float f) { int b = 0; for (int i = 0; i < NB; ++i) if (std::abs (std::log2 (as::bandHz (i) / f)) < std::abs (std::log2 (as::bandHz (b) / f))) b = i; return h.bands[b]; };
+        CHECK (at (55) > at (1000), "hardstyle low bump missing: %.2f vs %.2f", at (55), at (1000)); CHECK (at (12000) < at (1000) - 6, "hardstyle top not rolled off: %.2f", at (12000));
+    }
+    // 21. analysis: independent pink noise is flat per band with side equal to mid; a mono track has no side; levels are read correctly
+    {
+        using namespace as; Pink pa, pb; pb.g.seed (77); Buf b; b.fs = FS; for (int i = 0; i < 44100 * 10; ++i) { b.L.push_back (0.2f * pa.next()); b.R.push_back (0.2f * pb.next()); }
+        const Analysis a = analyze (b); CHECK (a.ok, "analysis failed");
+        double mx = 0; for (int i = 0; i < NB; ++i) if (bandHz (i) >= 150 && bandHz (i) <= 8000) mx = std::max (mx, (double) std::abs (a.bands[i])); CHECK (mx < 2.5, "pink noise band deviates %.2f dB from flat", mx);
+        for (int r = 1; r < 4; ++r) CHECK (a.side[r] > 0.7f && a.side[r] < 1.4f, "uncorrelated side/mid in region %d is %.2f", r, a.side[r]);
+        Buf m = b; m.R = m.L; const Analysis am = analyze (m); for (int r = 0; r < 4; ++r) CHECK (am.side[r] < 1e-3f, "mono side/mid in region %d is %.5f", r, am.side[r]);
+        Buf sn; sn.fs = FS; for (int i = 0; i < 44100 * 4; ++i) { const float x = db2g (-20.0f) * (float) std::sin (2 * kPi * 997 * i / FS); sn.L.push_back (x); sn.R.push_back (x); }
+        const Analysis asn = analyze (sn); CHECK (std::abs (asn.lufs - (-20.0f)) < 0.3f, "analysis LUFS %.2f", asn.lufs); CHECK (std::abs (asn.peak - (-20.0f)) < 0.5f, "analysis true peak %.2f", asn.peak);
+        Buf silent; silent.fs = FS; silent.L.assign (44100, 0.0f); silent.R.assign (44100, 0.0f); CHECK (! analyze (silent).ok, "silence should not be analysed"); Buf tiny; tiny.fs = FS; tiny.L.assign (100, 0.1f); tiny.R.assign (100, 0.1f); CHECK (! analyze (tiny).ok, "too short to analyse");
+    }
+    // 22. EQ fit follows a wanted curve over the whole spectrum
+    {
+        using namespace as; Eq eq; static const float F[8] = { 45, 110, 250, 550, 1200, 2600, 5200, 11000 };
+        for (int i = 0; i < 8; ++i) { eq.p[i].f = F[i]; eq.p[i].g = 0; eq.p[i].q = (i == 0 || i == 7) ? 0.7f : 0.9f; eq.p[i].type = i == 0 ? 1 : i == 7 ? 2 : 0; eq.p[i].on = true; }
+        float want[NB], got[NB]; for (int j = 0; j < NB; ++j) want[j] = clampv (-2.0f * std::log2 (bandHz (j) / 1000.0f) * 0.8f, -6.0f, 6.0f); fitEQ (eq, want, 6.0f); eqCurve (eq, got);
+        double err = 0; int n = 0; for (int j = 0; j < NB; ++j) if (bandHz (j) >= 50 && bandHz (j) <= 10000) { err += std::abs (want[j] - got[j]); ++n; } CHECK (err / n < 0.9, "EQ fit mean error %.2f dB", err / n);
+        for (int i = 0; i < 8; ++i) CHECK (std::abs (eq.p[i].g) <= 6.0f + 1e-4f, "EQ fit gain %.2f out of limit", eq.p[i].g);
+    }
+    // 23. the plain-maths Maximizer agrees with the real one (loudness within half a dB)
+    {
+        using namespace as; Pink pa, pb; pb.g.seed (77); Buf b; b.fs = FS; for (int i = 0; i < 44100 * 3; ++i) { const float k = (i % 22050) < 2000 ? 1.0f : 0.35f; b.L.push_back (0.25f * k * pa.next()); b.R.push_back (0.25f * k * pb.next()); }
+        Maximizer m; m.gain = 8; m.clip = 40; m.ceil = -1; m.mode = 1; std::vector<float> oL, oR; const MaxStats st = simMax (b, m, oL, oR);
+        Buf real = render (Engine(), b, false); (void) real; Maximizer rm = m; rm.on = true; rm.prepare (FS); Loudness ld; ld.prepare (FS);
+        for (size_t i = 0; i < b.size(); ++i) { float l = b.L[i], r = b.R[i]; rm.process (l, r); ld.process (l, r); }
+        CHECK (std::abs (st.lufs - ld.integ) < 0.5f, "simMax %.2f LUFS, real Maximizer %.2f", st.lufs, ld.integ); CHECK (st.clipPk > 0.0f && st.limAvg > 0.0f, "simMax statistics empty");
+        CHECK (rm.cEn > 0 && rm.cErr > 0 && rm.lim.gSum > 0, "Maximizer statistics empty");
+    }
+    // 24. the assistant end to end: all modules set, tone closer to the target, loudness lands on the target, peaks stay under the ceiling
+    {
+        using namespace as; Pink pa, pb, pc; pb.g.seed (77); Buf b; b.fs = FS; const size_t N = 44100 * 3;
+        for (size_t i = 0; i < N; ++i) { const double t = (double) i / FS, ph = std::fmod (t, 0.5); const float kick = 0.5f * (float) (std::exp (-ph / 0.08) * std::sin (2 * kPi * 55.0 * ph)), m = 0.06f * pa.next(), s = 0.02f * pb.next(); b.L.push_back (m + s + kick); b.R.push_back (m - s + kick); }
+        (void) pc; Engine e; e.prepare (FS); Macros ma; ma.lufs = -9.0f; Report rep; const Target t = genreTarget (1);
+        apply (e, analyze (b), b, t, ma, true, rep);
+        CHECK (rep.changed.size() == 8, "assistant touched %d modules", (int) rep.changed.size()); CHECK (e.max.on && e.max.gain > 0, "maximizer push %.1f", e.max.gain); CHECK (std::abs (e.max.ceil - (-2.0f)) < 1e-3f, "ceiling %.1f", e.max.ceil);
+        CHECK (rep.fitDone && rep.fitAfter <= rep.fitBefore + 1e-3f, "tone fit %.2f before, %.2f after", rep.fitBefore, rep.fitAfter);
+        const Buf out = render (e, b, true); const float lu = integratedLufs (out); CHECK (std::abs (lu - ma.lufs) < 0.6f, "assistant loudness %.2f LUFS, wanted %.1f", lu, ma.lufs); CHECK (std::abs (rep.measured - lu) < 0.6f, "report says %.2f, render says %.2f", rep.measured, lu);
+        CHECK (truePeakDb (out) < e.max.ceil + 0.5f, "true peak %.2f over ceiling %.1f", truePeakDb (out), e.max.ceil);
+        for (int i = 0; i < Eq::N; ++i) CHECK (std::abs (e.eq.p[i].g) <= 6.0f + 1e-4f, "assistant EQ gain %.2f", e.eq.p[i].g);
+        // modules the person excludes stay as they were
+        Engine e2; e2.prepare (FS); Macros m2; m2.eq = false; m2.max = false; m2.warm = false; Report r2; apply (e2, analyze (b), b, t, m2, true, r2);
+        bool flat = true; for (auto& p : e2.eq.p) flat = flat && p.g == 0.0f; CHECK (flat, "excluded EQ was changed"); CHECK (! r2.loudDone && e2.max.gain == 0.0f, "excluded Maximizer was changed"); CHECK (! e2.warm.on || e2.warm.drive == Warmth().drive, "excluded Warmth was changed");
+    }
     std::printf (fails ? "%d test(s) FAILED\n" : "all core tests passed\n", fails); return fails ? 1 : 0;
 }

@@ -93,6 +93,7 @@ inline const std::vector<PD>& params()
         p.push_back ({ "tr_sus", "Sustain", "tr", 0, 100, 0, Lin, "%", {}, "More body and tail between hits.", pink });
         p.push_back ({ "tr_dry", "Dry", "tr", 0, 100, 0, Lin, "%", {}, "Level of the untouched signal mixed back in.", sky });
         p.push_back ({ "tr_wet", "Wet", "tr", 0, 100, 100, Lin, "%", {}, "Level of the shaped signal.", mint });
+        p.push_back ({ "low_punch", "Punch", "low", 0, 100, 0, Lin, "%", {}, "Tightens and punches the mono lows: a gentle compressor on everything below the mono frequency. 0 leaves the lows alone.", pink }); // added after the first release: appended so old saves keep loading
         return p;
     }();
     return v;
