@@ -38,7 +38,7 @@ public:
 
     // ---- assistant: the plugin keeps the last 40 s of what comes in; Learn listens to the loudest part and sets the modules
     ~NineLivesProcessor() override;
-    void learnStart (bool fresh);              // message thread; fresh = listen to the captured audio again, otherwise reuse the last listened part
+    void learnStart (bool fresh, bool repairOnly = false);              // message thread; fresh = listen to the captured audio again, otherwise reuse the last listened part
     void learnFinish();                        // message thread: copies a finished result into the parameters
     void learnUndo();                          // message thread: puts back what Learn changed
     bool learnBusy() const { return learnState.load() == 1; }
@@ -47,6 +47,8 @@ public:
     bool learnCanUndo() const { return ! learnPrev.empty(); }
     float capturedSeconds() const { return sampleRate > 0 ? (float) capFill.load() / (float) sampleRate : 0.0f; }
     juce::String learnMessage() const { const juce::ScopedLock sl (msgLock); return msg; }
+    std::vector<nl::as::Finding> repFindings() const { const juce::ScopedLock sl (findLock); return findings; }
+    bool hasNoiseProfile() const { return noiseSize.load() > 0; }
     std::atomic<bool> maDirty { false };       // an assistant control moved (set from parameterChanged)
 
 private:
@@ -58,6 +60,8 @@ private:
     std::vector<float> capL, capR; std::atomic<int> capPos { 0 }, capFill { 0 }; double sampleRate = 44100;
     std::atomic<int> learnState { 0 }; std::atomic<bool> haveWin { false }; std::unique_ptr<std::thread> worker;
     std::vector<float> learnOut, learnPrev; nl::as::Buf lastWin; juce::CriticalSection msgLock; juce::String msg; size_t engineCount = 0;
+    std::vector<nl::as::Finding> findings; mutable juce::CriticalSection findLock; std::vector<float> noiseBuf[3], pendNoise; std::atomic<int> noiseActive { 0 }, noiseSize { 0 }; size_t repCount = 0; bool pendRepairOnly = false;
+    void loadNoise (const juce::String& b64);
     nl::Engine engine;
     std::vector<std::atomic<float>*> raw; // same order as params()
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NineLivesProcessor)

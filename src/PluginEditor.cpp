@@ -1,6 +1,6 @@
 // The Nine Lives window, ported from the approved mockup (docs/mockups). Design space 1600 x 940, scaled as one piece.
 // Ported so far: frame, header, module strip, Modules page (Rebalance, EQ, Softer Paws, Low End, MultiPaw, ClawShaper, Warmth, Width, Maximizer), meters.
-// Not ported yet: Assistant and Repair pages, presets.
+// Not ported yet: presets, cat logo, colour looks, band window and EQ popup.
 #include "PluginEditor.h"
 #include "BinaryData.h"
 
@@ -102,17 +102,18 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
 {
     NineLivesProcessor& proc; NineLivesEditor& ed; juce::Image woodL, woodR;
     struct Mod { const char* id; const char* name; const char* desc; const char* onId; };
-    static constexpr int NM = 9;
-    static inline const Mod mods[NM] = { { "reb", "Rebalance", "turn drums, bass, vocals or the rest up or down, and give each more attack", "reb_on" }, { "eq", "EQ", "8 band EQ, any band can be dynamic", "eq_on" }, { "res", "Softer Paws", "tames harsh resonances only when they poke out", "res_on" },
+    static constexpr int NM = 10;
+    static inline const Mod mods[NM] = { { "rep", "Repair", "fix noise, hum, clicks, clipping, whines and timing before anything else", "rep_on" }, { "reb", "Rebalance", "turn drums, bass, vocals or the rest up or down, and give each more attack", "reb_on" }, { "eq", "EQ", "8 band EQ, any band can be dynamic", "eq_on" }, { "res", "Softer Paws", "tames harsh resonances only when they poke out", "res_on" },
                                         { "low", "Low End", "mono lows, balance and sub weight", "low_on" }, { "mb", "MultiPaw", "4-band compressor", "mb_on" }, { "tr", "ClawShaper", "punch and sustain", "tr_on" },
                                         { "warm", "Warmth", "tape, tube or transistor colour, per band or focused", "warm_on" }, { "width", "Width", "stereo width per band", "width_on" }, { "max", "Maximizer", "clipper and lookahead limiter", "max_on" } };
-    int sel = 1, eqBand = 3, mbBand = 0, rebDrag = -1; float rebG0 = 0, rebY0 = 0;
+    int sel = 2, repTool = 0, eqBand = 3, mbBand = 0, rebDrag = -1; float rebG0 = 0, rebY0 = 0;
     int view = 0; // 0 Assistant, 1 Modules
     juce::TextButton viewBtn[2] { juce::TextButton ("Assistant"), juce::TextButton ("Modules") };
     juce::OwnedArray<MacroSlider> macros; juce::OwnedArray<juce::ToggleButton> incBtn, styleBtn; juce::OwnedArray<juce::TextButton> loudBtn; std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> incAtt;
+    juce::TextButton scanBtn { "Scan my track" }, scanUndo { "Undo scan" };
     juce::TextButton learnBtn { "Learn my track" }, undoBtn { "Undo learn" }, pgPrev { "<" }, pgNext { ">" }; juce::ToggleButton lockLoud { "Lock loudness" };
     std::vector<nl::as::Target> tgts; int tPage = 0, rematchIn = 0; static constexpr int perPage = 10;
-    static inline const char* const incIds[9] = { "reb", "eq", "res", "low", "mb", "tr", "warm", "width", "max" };
+    static inline const char* const incIds[10] = { "rep", "reb", "eq", "res", "low", "mb", "tr", "warm", "width", "max" };
     juce::OwnedArray<juce::Component> ctl; std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> batt; std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> catt;
     struct TabBtn : juce::TextButton { using juce::TextButton::TextButton; std::function<void()> onLed; void mouseUp (const juce::MouseEvent& e) override { if (e.x < 30 && getLocalBounds().contains (e.getPosition()) && ! e.mouseWasDraggedSinceMouseDown()) { setState (juce::Button::buttonNormal); if (onLed) onLed(); return; } juce::TextButton::mouseUp (e); } };
     juce::OwnedArray<TabBtn> tabs; juce::TextButton resetLoud { "Reset loudness" };
@@ -130,11 +131,14 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
         {
             auto* b = tabs.add (new TabBtn (mods[i].name)); b->setClickingTogglesState (false); b->onLed = [this, i] { toggleParam (mods[i].onId); repaint(); }; b->setTooltip (String (mods[i].name) + ": " + mods[i].desc + ". Click to open; click the light to turn it on or off.");
             b->onClick = [this, i] { sel = i; enterView (1); }; b->setColour (juce::TextButton::buttonColourId, col::panel); b->setColour (juce::TextButton::textColourOffId, col::text);
-            b->setBounds (rStrip.getX() + 232 + i * 146, rStrip.getY() + 8, 140, 46); addAndMakeVisible (b);
+            b->setBounds (rStrip.getX() + 232 + i * 131, rStrip.getY() + 8, 126, 46); addAndMakeVisible (b);
         }
         resetLoud.setBounds (rMeter.getX() + 6, rMeter.getBottom() - 34, rMeter.getWidth() - 12, 26); resetLoud.setColour (juce::TextButton::buttonColourId, col::panel); resetLoud.setTooltip ("Start the Integrated loudness and True peak readings again.");
         resetLoud.onClick = [this] { proc.resetLoudness = true; }; addAndMakeVisible (resetLoud);
         for (int i = 0; i < 2; ++i) { auto& b = viewBtn[i]; b.setBounds (rStrip.getX() + 8 + i * 110, rStrip.getY() + 8, 104, 46); b.setColour (juce::TextButton::buttonColourId, col::panel); b.setColour (juce::TextButton::textColourOffId, col::text); b.setTooltip (i == 0 ? "Assistant: pick a target, press Learn and the modules are set for your track." : "Modules: every module with its own controls."); b.onClick = [this, i] { enterView (i); }; addAndMakeVisible (b); }
+        scanBtn.setBounds (rDisp.getX() + 20, rDisp.getY() + 16, 240, 44); scanBtn.setColour (juce::TextButton::buttonColourId, col::orchid.withAlpha (0.55f)); scanBtn.setColour (juce::TextButton::textColourOffId, col::text);
+        scanBtn.setTooltip ("Play your song through the plugin (the whole song is best, quiet parts help it hear the noise), then press this. It looks for noise, hum, clicks, clipping, whines and left/right timing, learns the noise and switches on only the tools that are needed. Nothing is sent anywhere."); scanBtn.onClick = [this] { proc.learnStart (true, true); }; addChildComponent (scanBtn);
+        scanUndo.setBounds (rDisp.getX() + 270, rDisp.getY() + 16, 130, 44); scanUndo.setColour (juce::TextButton::buttonColourId, col::panel); scanUndo.setTooltip ("Put the Repair settings back as they were before the scan."); scanUndo.onClick = [this] { proc.learnUndo(); }; addChildComponent (scanUndo);
         buildAssistant(); enterView (0); startTimerHz (30);
     }
     static String fmtHz (float f) { return f >= 1000.0f ? String (f / 1000.0f, f >= 10000.0f ? 1 : 2) + " kHz" : String (juce::roundToInt (f)) + " Hz"; }
@@ -158,14 +162,14 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
         }
         static const char* const sn[3] = { "Cozy", "Balanced", "Bright" };
         for (int i = 0; i < 3; ++i) { auto* b = styleBtn.add (new juce::ToggleButton (sn[i])); b->setClickingTogglesState (false); b->setBounds (mx + i * 146, rPage.getY() + 52, 140, 34); if (auto* d = findPD ("ma_style")) b->setTooltip (d->tip); b->onClick = [this, i] { setParam ("ma_style", (float) i); }; addAndMakeVisible (b); }
-        for (int i = 0; i < 9; ++i)
+        for (int i = 0; i < 10; ++i)
         {
-            auto* b = incBtn.add (new juce::ToggleButton (nameOfMod (incIds[i]))); b->setBounds (rPage.getX() + 916 + (i % 3) * 144, rPage.getY() + 50 + (i / 3) * 38, 138, 32);
+            auto* b = incBtn.add (new juce::ToggleButton (nameOfMod (incIds[i]))); b->setBounds (rPage.getX() + 916 + (i % 3) * 144, rPage.getY() + 50 + (i / 3) * 34, 138, 30);
             if (auto* d = findPD (String ("ma_inc_") + incIds[i])) { b->setTooltip (d->tip); incAtt.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, d->id, *b)); } addAndMakeVisible (b);
         }
-        learnBtn.setBounds (rPage.getX() + 916, rPage.getY() + 176, 428, 54); learnBtn.setColour (juce::TextButton::buttonColourId, col::orchid.withAlpha (0.55f)); learnBtn.setColour (juce::TextButton::textColourOffId, col::text);
+        learnBtn.setBounds (rPage.getX() + 916, rPage.getY() + 190, 428, 54); learnBtn.setColour (juce::TextButton::buttonColourId, col::orchid.withAlpha (0.55f)); learnBtn.setColour (juce::TextButton::textColourOffId, col::text);
         learnBtn.setTooltip ("Play the loudest part of your song, then press this. The plugin listens to what came through, compares it with the target and sets every module you let it set."); learnBtn.onClick = [this] { proc.learnStart (true); }; addAndMakeVisible (learnBtn);
-        undoBtn.setBounds (rPage.getX() + 916, rPage.getY() + 238, 200, 32); undoBtn.setColour (juce::TextButton::buttonColourId, col::panel); undoBtn.setTooltip ("Put every module back as it was before Learn."); undoBtn.onClick = [this] { proc.learnUndo(); }; addAndMakeVisible (undoBtn);
+        undoBtn.setBounds (rPage.getX() + 916, rPage.getY() + 250, 200, 32); undoBtn.setColour (juce::TextButton::buttonColourId, col::panel); undoBtn.setTooltip ("Put every module back as it was before Learn."); undoBtn.onClick = [this] { proc.learnUndo(); }; addAndMakeVisible (undoBtn);
         pgPrev.setBounds (rPage.getX() + 10, rPage.getY() + 656, 60, 32); pgNext.setBounds (rPage.getX() + 360, rPage.getY() + 656, 60, 32);
         for (auto* b : { &pgPrev, &pgNext }) { b->setColour (juce::TextButton::buttonColourId, col::panel); addAndMakeVisible (b); }
         pgPrev.onClick = [this] { tPage = std::max (0, tPage - 1); repaint(); }; pgNext.onClick = [this] { tPage = std::min (((int) tgts.size() - 1) / perPage, tPage + 1); repaint(); };
@@ -178,6 +182,7 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
         for (auto* c : macros) c->setVisible (a); for (auto* c : incBtn) c->setVisible (a); for (auto* c : styleBtn) c->setVisible (a); for (auto* c : loudBtn) c->setVisible (a);
         for (auto* c : { (juce::Component*) &learnBtn, (juce::Component*) &undoBtn, (juce::Component*) &pgPrev, (juce::Component*) &pgNext, (juce::Component*) &lockLoud }) c->setVisible (a);
         if (a) { batt.clear(); catt.clear(); ctl.clear(); } else rebuild();
+        const bool rv = (v == 1 && String (mods[sel].id) == "rep"); scanBtn.setVisible (rv); scanUndo.setVisible (rv);
         repaint();
     }
     void selectTarget (int idx)
@@ -187,6 +192,7 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
     String changeText (const String& id) const
     {
         if (pv (id + "_on") < 0.5f) return "off";
+        if (id == "rep") { String t; static const char* k[9] = { "dn", "hum", "clk", "clip", "ess", "az", "tone", "verb", "plos" }; static const char* n[9] = { "noise", "hum", "clicks", "clipping", "de-ess", "azimuth", "whines", "reverb", "plosives" }; for (int j = 0; j < 9; ++j) if (pv (String ("rep_") + k[j] + "_on") > 0.5f) t += (t.isEmpty() ? "" : ", ") + String (n[j]); return t.isEmpty() ? "no tool on" : t; }
         if (id == "reb") { String t; for (int j = 0; j < 4; ++j) { const float g = pv (String ("reb_") + rebId[j]), p = pv (String ("reb_p") + rebId[j]); if (std::abs (g) >= 0.1f || p > 0) t += (t.isEmpty() ? "" : ", ") + String (rebName[j]).toLowerCase() + " " + String (g, 1) + " dB"; } return t.isEmpty() ? "unchanged" : t; }
         if (id == "eq") { String t; for (int i = 0; i < 8; ++i) { const String b = "eq" + String (i + 1) + "_"; if (pv (b + "on") > 0.5f && std::abs (pv (b + "g")) >= 0.3f) t += (t.isEmpty() ? "" : ", ") + fmtHz (pv (b + "f")) + " " + (pv (b + "g") > 0 ? "+" : "") + String (pv (b + "g"), 1); } return t.isEmpty() ? "flat" : t; }
         if (id == "res") return "depth " + String (juce::roundToInt (pv ("res_depth"))) + "%, aimed at " + fmtHz (pv ("res_lo")) + " to " + fmtHz (pv ("res_hi"));
@@ -216,10 +222,10 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
         g.setColour (col::dim); g.setFont (fnt (13.0f)); g.drawFittedText ("Genre targets are a starting point made from a formula, not a measurement. Reference tracks of your own come later.", rPage.getX() + 14, rPage.getY() + 696, 400, 38, juce::Justification::topLeft, 2);
         // right: status and what changed
         const bool busy = proc.learnBusy(); learnBtn.setEnabled (! busy); learnBtn.setButtonText (busy ? "Listening..." : (proc.learnedOnce() ? "Learn again" : "Learn my track"));
-        g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawText ("Heard " + String (proc.capturedSeconds(), 1) + " s of your track", rPage.getX() + 1130, rPage.getY() + 238, 210, 32, juce::Justification::centredRight);
+        g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawText ("Heard " + String (proc.capturedSeconds(), 1) + " s of your track", rPage.getX() + 1130, rPage.getY() + 250, 210, 32, juce::Justification::centredRight);
         g.setColour (col::text); g.setFont (fnt (14.0f)); const String m = proc.learnMessage();
-        g.drawFittedText (m.isEmpty() ? String ("Play the loudest part of your song through the plugin, then press Learn. The plugin listens to what comes in, guesses the genre, compares the tone, punch, width and loudness with the target and sets the modules you left switched on. Nothing is sent anywhere.") : m, Rectangle<int> (rPage.getX() + 922, rPage.getY() + 280, 420, 150), juce::Justification::topLeft, 10, 1.0f);
-        for (int i = 0; i < 9; ++i)
+        g.drawFittedText (m.isEmpty() ? String ("Play the loudest part of your song through the plugin, then press Learn. The plugin listens to what comes in, guesses the genre, compares the tone, punch, width and loudness with the target and sets the modules you left switched on. Nothing is sent anywhere.") : m, Rectangle<int> (rPage.getX() + 922, rPage.getY() + 288, 420, 144), juce::Justification::topLeft, 10, 1.0f);
+        for (int i = 0; i < 10; ++i)
         {
             const auto r = Rectangle<int> (rPage.getX() + 922 + (i % 2) * 212, rPage.getY() + 436 + (i / 2) * 60, 206, 54); const String id = incIds[i];
             g.setColour (pv (id + "_on") > 0.5f ? col::bg : col::bg.darker()); g.fillRoundedRectangle (r.toFloat(), 6.0f); g.setColour (col::line); g.drawRoundedRectangle (r.toFloat(), 6.0f, 1.0f);
@@ -252,11 +258,69 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
     static inline const char* rebId[4] = { "d", "b", "v", "o" }; static inline const char* rebName[4] = { "Drums", "Bass", "Vocals", "Other" }; // display order of the columns
     static int colCentre (int j) { return rDisp.getX() + 70 + (int) ((rDisp.getWidth() - 150) * (j + 0.5f) / 4.0f); }
     int rebCol (juce::Point<float> p) const { if (! rDisp.contains (p.toInt())) return -1; const int j = (int) std::floor ((p.x - (float) rDisp.getX() - 70.0f) / ((float) (rDisp.getWidth() - 150) / 4.0f)); return j >= 0 && j < 4 && p.y > rDisp.getY() + 40 && p.y < rDisp.getBottom() - 20 ? j : -1; }
+    static inline const char* const repName[9] = { "De-noise", "De-hum", "De-click", "De-clip", "De-ess", "Azimuth", "Whines", "De-reverb", "Plosives" };
+    static inline const char* const repKey[9] = { "dn", "hum", "clk", "clip", "ess", "az", "tone", "verb", "plos" };
+    static inline const char* const repDesc[9] = { "Lowers steady hiss and room noise. Learns the noise of your track first.", "Narrow notches at 50 or 60 Hz mains hum and its harmonics.", "Finds pops and crackle and rebuilds the audio under them.", "Rebuilds the flat tops of clipped peaks.", "Turns down sharp S sounds and hats.", "Lines the left and right channels up in time.", "Notches steady whines from screens, chargers and gear.", "Turns down the trailing room tail.", "Tames low thumps from P and B sounds or wind (voice)." };
+    Rectangle<int> repCard (int k) const { return { rDisp.getX() + 20 + (k % 3) * 444, rDisp.getY() + 76 + (k / 3) * 168, 424, 156 }; }
+    String repState (int k) const
+    {
+        const String b = String ("rep_") + repKey[k] + "_";
+        switch (k)
+        {
+            case 0: return String (pv (b + "amt"), 0) + " dB down, sensitivity " + String (juce::roundToInt (pv (b + "sens"))) + "%" + (proc.hasNoiseProfile() ? "" : " (noise not learned yet)");
+            case 1: return fmtHz (pv (b + "f0")) + ", " + String (juce::roundToInt (pv (b + "harm"))) + " harmonics, " + String (pv (b + "depth"), 0) + " dB deep";
+            case 2: return String (pv (b + "mode") > 0.5f ? "crackle" : "click") + ", sensitivity " + String (juce::roundToInt (pv (b + "sens"))) + "%";
+            case 3: return "rebuilds flat tops";
+            case 4: return "up to " + String (pv (b + "amt"), 0) + " dB from " + fmtHz (pv (b + "freq"));
+            case 5: return String (juce::roundToInt (pv (b + "lag"))) + " samples";
+            case 6: { String t; for (int i = 1; i <= 4; ++i) if (pv (b + "f" + String (i)) >= 20.0f) t += (t.isEmpty() ? "" : ", ") + fmtHz (pv (b + "f" + String (i))); return t.isEmpty() ? "no frequency set" : t + ", " + String (pv (b + "depth"), 0) + " dB deep"; }
+            case 7: return String (juce::roundToInt (pv (b + "amt"))) + "% of a " + String (pv (b + "rt"), 1) + " s room";
+            default: return String (pv (b + "amt"), 0) + " dB off the thump";
+        }
+    }
+    void paintRep (juce::Graphics& g)
+    {
+        g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawFittedText ("Click a tool to open its controls; click its light to switch it on or off. Repair runs first and always adds " + String (nl::Repair::latency()) + " samples (" + String (nl::Repair::latency() * 1000.0 / std::max (44100.0, proc.getSampleRate()), 0) + " ms) of delay, so switching tools never changes the latency. Nothing here was checked by ear: listen before you trust it.", Rectangle<int> (rDisp.getX() + 420, rDisp.getY() + 10, 910, 56), juce::Justification::centredLeft, 3);
+        const auto fnd = proc.repFindings(); const String note = proc.learnMessage();
+        for (int k = 0; k < 9; ++k)
+        {
+            const auto r = repCard (k); const bool on = pv (String ("rep_") + repKey[k] + "_on") > 0.5f;
+            g.setColour (k == repTool ? col::orchid.withAlpha (0.25f) : col::bg); g.fillRoundedRectangle (r.toFloat(), 8.0f); g.setColour (k == repTool ? col::orchid.brighter (0.5f) : col::line); g.drawRoundedRectangle (r.toFloat(), 8.0f, 1.3f);
+            g.setColour (on ? col::mint : Colour (0xff444444)); g.fillEllipse ((float) r.getX() + 12.0f, (float) r.getY() + 12.0f, 14.0f, 14.0f);
+            g.setColour (col::text); g.setFont (fnt (19.0f, true)); g.drawText (repName[k], r.getX() + 36, r.getY() + 6, r.getWidth() - 48, 26, juce::Justification::centredLeft);
+            g.setColour (col::dim); g.setFont (fnt (13.0f)); g.drawFittedText (repDesc[k], r.getX() + 14, r.getY() + 38, r.getWidth() - 28, 36, juce::Justification::topLeft, 2);
+            g.setColour (col::yel); g.setFont (mono (12.0f)); g.drawFittedText (repState (k), r.getX() + 14, r.getY() + 78, r.getWidth() - 28, 32, juce::Justification::topLeft, 2);
+            for (const auto& f : fnd) if (f.key == repKey[k]) { g.setColour (f.need ? col::pink : col::sky); g.setFont (fnt (13.0f)); g.drawFittedText ((f.need ? "Scan: " : "Scan: ") + String (f.text), r.getX() + 14, r.getY() + 112, r.getWidth() - 28, 40, juce::Justification::topLeft, 2); break; }
+        }
+        juce::ignoreUnused (note);
+    }
+    void repClick (juce::Point<int> p)
+    {
+        for (int k = 0; k < 9; ++k) if (repCard (k).contains (p))
+        {
+            if (p.x < repCard (k).getX() + 34 && p.y < repCard (k).getY() + 34) toggleParam ((String ("rep_") + repKey[k] + "_on").toRawUTF8());
+            else { repTool = k; rebuild(); }
+            repaint(); return;
+        }
+    }
     void rebuild()
     {
         batt.clear(); catt.clear(); ctl.clear(); int x = rCtl.getX() + 14; const String m = mods[sel].id;
         static const char* bn[4] = { "Low", "Low mid", "High mid", "High" };
-        if (m == "eq")
+        if (m == "rep")
+        {
+            static const char* k[9] = { "dn", "hum", "clk", "clip", "ess", "az", "tone", "verb", "plos" }; const String t = k[repTool], b = "rep_" + t + "_";
+            addGroup (repName[repTool], x); addToggle (b + "on", "On", x, 64);
+            if (t == "dn") { addKnob (b + "amt", "Reduce", x); addKnob (b + "sens", "Sensitivity", x); }
+            else if (t == "hum") { addKnob (b + "f0", "Hum Hz", x); addKnob (b + "harm", "Harmonics", x); addKnob (b + "depth", "Depth", x); }
+            else if (t == "clk") { addChoice (b + "mode", x, 110); addKnob (b + "sens", "Sensitivity", x); }
+            else if (t == "ess") { addKnob (b + "amt", "Reduce", x); addKnob (b + "freq", "Start at", x); }
+            else if (t == "az") addKnob (b + "lag", "Offset", x);
+            else if (t == "tone") { addKnob (b + "depth", "Depth", x); for (int i = 1; i <= 4; ++i) addKnob (b + "f" + String (i), "Whine " + String (i), x); }
+            else if (t == "verb") { addKnob (b + "amt", "Reduce", x); addKnob (b + "rt", "Room time", x); }
+            else if (t == "plos") addKnob (b + "amt", "Reduce", x);
+        }
+        else if (m == "eq")
         {
             const String b = "eq" + String (eqBand + 1) + "_";
             addGroup ("Band", x); addBandPick (8, eqBand, [this] (int i) { eqBand = i; rebuild(); repaint(); }, nullptr, x);
@@ -317,7 +381,7 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
         // header: wordmark in the Rave Nine colours
         { juce::ColourGradient gr (col::mint, 70, 0, col::pink, 300, 0, false); gr.addColour (0.5, col::orchid); g.setGradientFill (gr); g.setFont (juce::Font (juce::FontOptions (34.0f, juce::Font::bold | juce::Font::italic))); g.drawText ("NINE LIVES", 70, 4, 260, 40, juce::Justification::centredLeft);
           g.setColour (col::sky); g.setFont (fnt (16.0f)); g.drawText ("Studio 87", 268, 12, 100, 26, juce::Justification::centredLeft);
-          g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawText ("development build " + String (JucePlugin_VersionString) + "  |  Assistant and Modules pages; Repair and presets are not ported yet", 380, 12, 1180, 26, juce::Justification::centredRight); }
+          g.setColour (col::dim); g.setFont (fnt (14.0f)); g.drawText ("development build " + String (JucePlugin_VersionString) + "  |  Assistant, Repair and Modules pages; presets are not ported yet", 380, 12, 1180, 26, juce::Justification::centredRight); }
         g.setColour (col::line); g.drawLine (26.0f, 47.0f, (float) designW - 26.0f, 47.0f);
         if (view == 1)
         {
@@ -442,7 +506,7 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
     {
         paintFrame (g); const String m = mods[sel].id;
         if (view == 0) { paintAssistant (g); paintMeters (g); return; }
-        if (m == "eq") paintEq (g); else if (m == "reb") paintReb (g); else if (m == "res") paintRes (g); else paintScope (g, m == "max");
+        if (m == "rep") paintRep (g); else if (m == "eq") paintEq (g); else if (m == "reb") paintReb (g); else if (m == "res") paintRes (g); else paintScope (g, m == "max");
         if (m == "tr") { g.setColour (col::yel); g.setFont (mono (13.0f)); g.drawText ("punch stage pulling " + String (proc.clawGr[0].load(), 1) + " dB | sustain stage pulling " + String (proc.clawGr[1].load(), 1) + " dB", rDisp.getX() + 46, rDisp.getBottom() - 46, 700, 16, juce::Justification::centredLeft); }
         paintMeters (g);
     }
@@ -453,6 +517,7 @@ struct NineLivesEditor::Content : juce::Component, private juce::Timer
     void mouseDown (const juce::MouseEvent& e) override
     {
         dragBand = -1; rebDrag = -1; if (view == 0) { assistantClick (e); return; }
+        if (String (mods[sel].id) == "rep") { repClick (e.getPosition()); return; }
         if (String (mods[sel].id) == "reb") { const int j = rebCol (e.position); if (j >= 0) { rebDrag = j; rebG0 = pv (String ("reb_") + rebId[j]); rebY0 = e.position.y; if (auto* p = proc.apvts.getParameter (String ("reb_") + rebId[j])) p->beginChangeGesture(); } return; }
         if (String (mods[sel].id) != "eq" || ! rDisp.contains (e.getPosition())) return;
         float best = 22.0f; for (int i = 0; i < 8; ++i) { const String b = "eq" + String (i + 1) + "_"; const float d = e.position.getDistanceFrom ({ fx (pv (b + "f"), rDisp), yDb (pv (b + "on") > 0.5f ? pv (b + "g") : 0.0f, rDisp) }); if (d < best) { best = d; dragBand = i; } }

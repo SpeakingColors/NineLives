@@ -9,6 +9,8 @@ namespace ninelives
 enum Kind { Lin, Log, Bool, Choice };
 struct PD { juce::String id, name, mod; float mn, mx, def; Kind kind; juce::String unit; juce::StringArray choices; juce::String tip; juce::String col; };
 
+inline const std::vector<PD>& params();
+inline size_t repStart() { static const size_t i = [] { size_t k = 0; for (const auto& d : params()) { if (d.id == "rep_on") return k; ++k; } return (size_t) 0; }(); return i; }
 inline const std::vector<PD>& params()
 {
     static const std::vector<PD> v = []
@@ -111,6 +113,33 @@ inline const std::vector<PD>& params()
         p.push_back ({ "ma_style", "Style", "ma", 0, 2, 1, Choice, "", { "Cozy", "Balanced", "Bright" }, "Cozy: warmer, a bit darker top, more saturation. Balanced: follows the target. Bright: more air and sparkle, less saturation.", sky });
         for (const char* m : { "reb", "eq", "res", "low", "mb", "tr", "warm", "width", "max" })
             p.push_back ({ juce::String ("ma_inc_") + m, juce::String ("Assistant may set ") + m, "ma", 0, 1, 1, Bool, "", {}, "Let the assistant set this module. Switch it off to leave the module exactly as you set it.", mint });
+        // Repair (group "rep"): appended after the assistant group so old saves keep loading; read by the engine walker after the engine parameters
+        p.push_back ({ "rep_on", "Repair on", "rep", 0, 1, 0, Bool, "", {}, "Turn the whole Repair stage on or off. It runs first, before everything else, and always adds the same small delay, so switching tools never changes the latency.", mint });
+        p.push_back ({ "rep_dn_on", "De-noise on", "rep", 0, 1, 0, Bool, "", {}, "Lowers steady background noise (hiss, fans, room tone). It learns the noise of your track first: press Scan my track.", mint });
+        p.push_back ({ "rep_dn_amt", "Reduce", "rep", 0, 30, 12, Lin, "dB", {}, "How far the noise is turned down. Small values sound natural; large ones can sound watery.", pink });
+        p.push_back ({ "rep_dn_sens", "Sensitivity", "rep", 0, 100, 50, Lin, "%", {}, "Higher takes out more noise but may dull quiet detail.", mint });
+        p.push_back ({ "rep_hum_on", "De-hum on", "rep", 0, 1, 0, Bool, "", {}, "Narrow notches at the mains hum and its harmonics.", mint });
+        p.push_back ({ "rep_hum_f0", "Hum frequency", "rep", 30, 130, 60, Lin, "Hz", {}, "Base frequency of the hum: 50 Hz (Europe) or 60 Hz (North America).", sky });
+        p.push_back ({ "rep_hum_harm", "Harmonics", "rep", 1, 8, 6, Lin, "int", {}, "How many multiples of the base frequency are notched.", mint });
+        p.push_back ({ "rep_hum_depth", "Depth", "rep", 0, 40, 30, Lin, "dB", {}, "How deep the notches are.", pink });
+        p.push_back ({ "rep_clk_on", "De-click on", "rep", 0, 1, 0, Bool, "", {}, "Finds clicks and pops and rebuilds the audio under them.", mint });
+        p.push_back ({ "rep_clk_mode", "Mode", "rep", 0, 1, 0, Choice, "", { "Click", "Crackle" }, "Click: loud single pops. Crackle: dense small ticks (vinyl, bad cables).", sky });
+        p.push_back ({ "rep_clk_sens", "Sensitivity", "rep", 0, 100, 50, Lin, "%", {}, "Higher catches smaller clicks but may touch real transients.", mint });
+        p.push_back ({ "rep_clip_on", "De-clip on", "rep", 0, 1, 0, Bool, "", {}, "Rebuilds the flat tops of clipped peaks. It reshapes the peak, so check by ear.", mint });
+        p.push_back ({ "rep_ess_on", "De-ess on", "rep", 0, 1, 0, Bool, "", {}, "Turns harsh S and hat sounds down when the top end gets too strong.", mint });
+        p.push_back ({ "rep_ess_amt", "Reduce", "rep", 0, 12, 6, Lin, "dB", {}, "Most the de-esser takes off.", pink });
+        p.push_back ({ "rep_ess_freq", "Start at", "rep", 3000, 12000, 6000, Log, "Hz", {}, "Where the sharp range starts.", sky });
+        p.push_back ({ "rep_az_on", "Azimuth on", "rep", 0, 1, 0, Bool, "", {}, "Lines the left and right channels up in time (old tape, bad recordings).", mint });
+        p.push_back ({ "rep_az_lag", "Offset", "rep", -60, 60, 0, Lin, "smp", {}, "Samples the right side is late (plus) or early (minus). The scan measures it.", sky });
+        p.push_back ({ "rep_tone_on", "Whines on", "rep", 0, 1, 0, Bool, "", {}, "Narrow notches at steady whines (screens, chargers, gear). Set up to four frequencies; 0 = off.", mint });
+        p.push_back ({ "rep_tone_depth", "Depth", "rep", 0, 40, 30, Lin, "dB", {}, "How deep the whine notches are.", pink });
+        for (int i = 1; i <= 4; ++i) p.push_back ({ "rep_tone_f" + juce::String (i), "Whine " + juce::String (i), "rep", 0, 20000, 0, Lin, "Hz", {}, "Frequency of a steady whine. 0 = not used.", sky });
+        p.push_back ({ "rep_verb_on", "De-reverb on", "rep", 0, 1, 0, Bool, "", {}, "Turns down the room tail that trails behind sounds.", mint });
+        p.push_back ({ "rep_verb_amt", "Reduce", "rep", 0, 100, 40, Lin, "%", {}, "How much of the room tail is removed.", pink });
+        p.push_back ({ "rep_verb_rt", "Room time", "rep", 0.2f, 3.0f, 1.2f, Lin, "s", {}, "About how long the room rings (time to fall by 60 dB).", sky });
+        p.push_back ({ "rep_plos_on", "Plosives on", "rep", 0, 1, 0, Bool, "", {}, "Tames low thumps from P and B sounds or wind. Meant for voice recordings.", mint });
+        p.push_back ({ "rep_plos_amt", "Reduce", "rep", 0, 20, 12, Lin, "dB", {}, "How much the thump is turned down.", pink });
+        p.push_back ({ "ma_inc_rep", "Assistant may set Repair", "ma", 0, 1, 1, Bool, "", {}, "Let Learn scan your track and set the Repair tools it finds a need for (noise, hum, clicks, clipping, whines, timing). Switch off to keep Repair as you set it.", mint });
         return p;
     }();
     return v;
@@ -126,12 +155,16 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
         else if (d.kind == Choice) l.add (std::make_unique<juce::AudioParameterChoice> (pid, d.name, d.choices, (int) d.def));
         else
         {
-            juce::NormalisableRange<float> r (d.mn, d.mx);
+            juce::NormalisableRange<float> r (d.mn, d.mx); if (d.unit == "int" || d.unit == "smp") r = juce::NormalisableRange<float> (d.mn, d.mx, 1.0f);
             if (d.kind == Log) r.setSkewForCentre (std::sqrt (d.mn * d.mx));
             const juce::String unit = d.unit;
             l.add (std::make_unique<juce::AudioParameterFloat> (pid, d.name, r, d.def, juce::AudioParameterFloatAttributes()
                 .withLabel (unit)
                 .withStringFromValueFunction ([unit] (float v, int) {
+                    if (unit == "Hz" && v < 1.0f) return juce::String ("off");
+                    if (unit == "int") return juce::String (juce::roundToInt (v));
+                    if (unit == "smp") return juce::String (juce::roundToInt (v)) + " smp";
+                    if (unit == "s") return juce::String (v, 1) + " s";
                     if (unit == "Hz") return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
                     if (unit == "dB") return (v > 0.04f ? "+" : "") + juce::String (v, 1) + " dB";
                     if (unit == "%") return juce::String (juce::roundToInt (v)) + "%";

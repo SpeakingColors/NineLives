@@ -138,7 +138,7 @@ int main()
     }
     // 18. the whole chain reports the latency it really has (measured with the maximizer, the only part that must be a pure delay at defaults)
     { Maximizer m; m.prepare (FS); std::vector<float> h; for (int i = 0; i < 1200; ++i) { float l = i == 100 ? 0.3f : 0.0f, r = l; m.process (l, r); h.push_back (l); } size_t pk = 0; for (size_t i = 0; i < h.size(); ++i) if (std::abs (h[i]) > std::abs (h[pk])) pk = i; CHECK ((int) pk == 100 + m.latency(), "maximizer impulse at %d, reports %d", (int) pk - 100, m.latency()); }
-    { Engine e; e.prepare (FS); CHECK (e.latency() == e.max.latency() + Warmth::latency(), "engine latency adds up"); }
+    { Engine e; e.prepare (FS); CHECK (e.latency() == e.max.latency() + Warmth::latency() + Repair::latency(), "engine latency adds up"); }
     // 19. low end punch: zero leaves the sound alone, full punch tucks a loud low note
     {
         auto lv = [&] (float punch) { LowEnd w; w.prepare (FS); w.punch = punch; double e = 0; for (int i = 0; i < 44100; ++i) { float l = 0.5f * (float) std::sin (2 * kPi * 60.0 * i / FS), r = l; w.process (l, r); if (i > 22050) e += (double) l * l; } return 10 * std::log10 (e / 22050.0 + 1e-20); };
@@ -193,6 +193,51 @@ int main()
         // modules the person excludes stay as they were
         Engine e2; e2.prepare (FS); Macros m2; m2.eq = false; m2.max = false; m2.warm = false; Report r2; apply (e2, analyze (b), b, t, m2, true, r2);
         bool flat = true; for (auto& p : e2.eq.p) flat = flat && p.g == 0.0f; CHECK (flat, "excluded EQ was changed"); CHECK (! r2.loudDone && e2.max.gain == 0.0f, "excluded Maximizer was changed"); CHECK (! e2.warm.on || e2.warm.drive == Warmth().drive, "excluded Warmth was changed");
+    }
+    // 25. Repair: fixed delay, clean pass-through, hum notch, click removal, de-clip, azimuth
+    {
+        Repair r; r.prepare (FS); r.on = true; std::vector<float> h; for (int i = 0; i < 6000; ++i) { float l = i == 100 ? 0.5f : 0.0f, rr = l; r.process (l, rr); h.push_back (l); }
+        size_t pk = 0; for (size_t i = 0; i < h.size(); ++i) if (std::abs (h[i]) > std::abs (h[pk])) pk = i; CHECK ((int) pk - 100 == Repair::latency(), "Repair impulse at +%d, latency %d", (int) pk - 100, Repair::latency());
+        { Repair q; q.prepare (FS); q.on = true; std::vector<float> x; for (int i = 0; i < 44100; ++i) { float v = 0.3f * (float) std::sin (2 * kPi * 440 * i / FS), l = v, rr = v; q.process (l, rr); x.push_back (l); }
+          double e = 0, ee = 0; for (int i = 20000; i < 40000; ++i) { const double ref = 0.3 * std::sin (2 * kPi * 440 * (i - Repair::latency()) / FS); e += (x[(size_t) i] - ref) * (x[(size_t) i] - ref); ee += ref * ref; } CHECK (10 * std::log10 (e / ee) < -80, "idle Repair is not transparent: %.1f dB", 10 * std::log10 (e / ee)); }
+        { Pink pn; Repair q; q.prepare (FS); q.on = true; q.humOn = true; q.humF0 = 60; q.humDepth = 30; q.humHarm = 4; std::vector<float> x, y;
+          for (int i = 0; i < 44100 * 3; ++i) { const float v = 0.1f * pn.next() + 0.1f * (float) std::sin (2 * kPi * 60 * i / FS), l = v, rr = v, a = l, b2 = rr; (void) a; (void) b2; float L = l, R = rr; q.process (L, R); x.push_back (v); y.push_back (L); }
+          const double before = magAt (x, 60), after = magAt (y, 60); CHECK (20 * std::log10 (after / before) < -20, "hum only %.1f dB lower", 20 * std::log10 (after / before)); }
+        { // click removal: a sparse click in a sine is gone, the sine around it is untouched
+          Repair q; q.prepare (FS); q.on = true; q.clkOn = true; std::vector<float> x, y; for (int i = 0; i < 44100; ++i) { float v = 0.3f * (float) std::sin (2 * kPi * 300 * i / FS); if (i == 20000) v += 0.6f; if (i == 30000 || i == 30001) v -= 0.5f; float L = v, R = v; q.process (L, R); x.push_back (v); y.push_back (L); }
+          double worst = 0; for (int i = 19990; i < 20010; ++i) worst = std::max (worst, (double) std::abs (y[(size_t) (i + Repair::latency())] - 0.3 * std::sin (2 * kPi * 300 * i / FS))); CHECK (worst < 0.05, "click left %.3f", worst);
+          double w2 = 0; for (int i = 29990; i < 30012; ++i) w2 = std::max (w2, (double) std::abs (y[(size_t) (i + Repair::latency())] - 0.3 * std::sin (2 * kPi * 300 * i / FS))); CHECK (w2 < 0.05, "two sample click left %.3f", w2);
+          double far = 0; for (int i = 6000; i < 19000; ++i) far = std::max (far, (double) std::abs (y[(size_t) (i + Repair::latency())] - x[(size_t) i])); CHECK (far < 1e-3, "clean audio changed by %.5f", far); }
+        { // de-clip: a loud sine clipped at 0.6 is rebuilt above the clip level and closer to the original
+          Repair q; q.prepare (FS); q.on = true; q.clipOn = true; std::vector<float> y, ref; for (int i = 0; i < 44100; ++i) { const float o = 0.9f * (float) std::sin (2 * kPi * 200 * i / FS), v = clampv (o, -0.6f, 0.6f); float L = v, R = v; q.process (L, R); y.push_back (L); ref.push_back (o); }
+          double eIn = 0, eOut = 0; float mx = 0; for (int i = 8000; i < 40000; ++i) { const float c = clampv (ref[(size_t) i], -0.6f, 0.6f), o = y[(size_t) (i + Repair::latency())]; eIn += (c - ref[(size_t) i]) * (c - ref[(size_t) i]); eOut += (o - ref[(size_t) i]) * (o - ref[(size_t) i]); mx = std::max (mx, std::abs (o)); }
+          CHECK (eOut < eIn * 0.6, "de-clip error %.4f vs clipped %.4f", eOut, eIn); CHECK (mx > 0.65f, "de-clip peak only %.2f", mx); }
+        { // azimuth: a right channel 6 samples late is lined up again
+          Repair q; q.prepare (FS); q.on = true; q.azOn = true; q.azLag = 6; Pink pn; std::vector<float> src; for (int i = 0; i < 20000; ++i) src.push_back (0.2f * pn.next()); double d0 = 0, d1 = 0; std::vector<float> oL, oR;
+          for (int i = 0; i < 20000; ++i) { float L = src[(size_t) i], R = i >= 6 ? src[(size_t) (i - 6)] : 0.0f; q.process (L, R); oL.push_back (L); oR.push_back (R); }
+          for (int i = 8000; i < 18000; ++i) { d0 += std::abs (src[(size_t) i] - (i >= 6 ? src[(size_t) (i - 6)] : 0.0f)); d1 += std::abs (oL[(size_t) i] - oR[(size_t) i]); } CHECK (d1 < d0 * 0.05, "azimuth left %.3f of %.3f", d1, d0); }
+    }
+    // 26. Repair de-noise: learned hiss goes down, a tone stays; the scan finds hum, clicks, clipping, whines and a time offset
+    {
+        Pink pa, pb; pb.g.seed (5); as::Buf b; b.fs = FS; const size_t N = 44100 * 8; for (size_t i = 0; i < N; ++i) { const double t = (double) i / FS; const bool on = std::fmod (t, 2.0) < 1.0; const float tone = on ? 0.2f * (float) std::sin (2 * kPi * 1000 * t) : 0.0f; b.L.push_back (tone + 0.01f * pa.next()); b.R.push_back (tone + 0.01f * pb.next()); }
+        const std::vector<float> nz = as::learnNoise (b); Repair q; q.prepare (FS); q.on = true; q.dnOn = true; q.dnAmt = 18; q.dnSens = 50; q.noise = nz.data(); q.noiseBins = (int) nz.size();
+        std::vector<float> o; for (size_t i = 0; i < N; ++i) { float L = b.L[i], R = b.R[i]; q.process (L, R); o.push_back (L); }
+        std::vector<float> qi (b.L.begin() + 44100 * 5 + 22050, b.L.begin() + 44100 * 6 + 22050 - 1), qo (o.begin() + 44100 * 5 + 22050 + Repair::latency(), o.begin() + 44100 * 6 + 22050 - 1 + Repair::latency()); // a quiet second (t 5.5 to 6.5 mixes; use 6.0 to 7.0 below)
+        std::vector<float> ni (b.L.begin() + 44100 * 7 + 10000, b.L.begin() + 44100 * 7 + 30000), no (o.begin() + 44100 * 7 + 10000 + Repair::latency(), o.begin() + 44100 * 7 + 30000 + Repair::latency()); // t 7.2 to 7.7 is silent apart from hiss
+        CHECK (rmsDb (no, 0, no.size()) < rmsDb (ni, 0, ni.size()) - 9, "de-noise: hiss %.1f dB to %.1f dB", rmsDb (ni, 0, ni.size()), rmsDb (no, 0, no.size()));
+        std::vector<float> ti (b.L.begin() + 44100 * 4 + 5000, b.L.begin() + 44100 * 4 + 25000), to (o.begin() + 44100 * 4 + 5000 + Repair::latency(), o.begin() + 44100 * 4 + 25000 + Repair::latency()); // t 4.11 to 4.57 has the tone
+        CHECK (std::abs (rmsDb (to, 0, to.size()) - rmsDb (ti, 0, ti.size())) < 1.5, "de-noise changed the tone by %.2f dB", rmsDb (to, 0, to.size()) - rmsDb (ti, 0, ti.size())); (void) qi; (void) qo;
+    }
+    {
+        Pink pa, pb; pb.g.seed (9); as::Buf b; b.fs = FS; const size_t N = 44100 * 10; for (size_t i = 0; i < N; ++i) { const double t = (double) i / FS; const float music = 0.15f * (float) (std::sin (2 * kPi * 220 * t) * (0.5 + 0.5 * std::sin (2 * kPi * 0.7 * t))), hum = 0.02f * (float) (std::sin (2 * kPi * 50 * t) + 0.6 * std::sin (2 * kPi * 100 * t)), whine = 0.01f * (float) std::sin (2 * kPi * 7000 * t), n = 0.003f; b.L.push_back (music + hum + whine + n * pa.next()); b.R.push_back (music + hum + whine + n * pb.next()); }
+        for (size_t k = 0; k < 12; ++k) { b.L[44100 + k * 30000] += 0.7f; }
+        for (size_t k = 0; k < 6; ++k) for (int j = 0; j < 8; ++j) { b.L[200000 + k * 50000 + (size_t) j] = 0.5f; b.R[200000 + k * 50000 + (size_t) j] = 0.5f; }
+        const as::Scan sc = as::scanIssues (b); CHECK (sc.ok, "scan failed"); CHECK (std::abs (sc.humHz - 50.0f) < 0.5f && sc.humDb > 6.0f, "hum %.1f Hz %.1f dB", sc.humHz, sc.humDb); CHECK (sc.clicks >= 8, "clicks found %d", sc.clicks);
+        bool whine = false; for (auto& w : sc.whines) whine = whine || std::abs (w.first - 7000.0f) < 30.0f; CHECK (whine, "7 kHz whine not found (%d found)", (int) sc.whines.size());
+        Repair r; const auto F = as::repairFromScan (sc, r, true); CHECK (r.on && r.humOn && r.clkOn && r.toneOn, "scan did not switch the tools on"); CHECK (std::abs (r.humF0 - 50.0f) < 0.5f, "hum set to %.1f", r.humF0); CHECK (F.size() >= 8, "findings %d", (int) F.size());
+        as::Buf clean; clean.fs = FS; for (size_t i = 0; i < N; ++i) { const double t = (double) i / FS; const float v = 0.15f * (float) (std::sin (2 * kPi * 220 * t) + 0.5 * std::sin (2 * kPi * 331 * t)); clean.L.push_back (v); clean.R.push_back (v * 0.9f); }
+        const as::Scan sc2 = as::scanIssues (clean); Repair r2; as::repairFromScan (sc2, r2, true); CHECK (! r2.humOn && ! r2.clkOn && ! r2.clipOn && ! r2.dnOn, "clean music flagged: hum %d click %d clip %d noise %d", r2.humOn, r2.clkOn, r2.clipOn, r2.dnOn);
+        as::Buf off = clean; for (size_t i = 0; i < N; ++i) off.R[i] = i >= 5 ? clean.L[i - 5] : 0.0f; const as::Scan sc3 = as::scanIssues (off); CHECK (std::abs (sc3.azLag - 5) <= 1, "offset found %d", sc3.azLag);
     }
     std::printf (fails ? "%d test(s) FAILED\n" : "all core tests passed\n", fails); return fails ? 1 : 0;
 }

@@ -46,6 +46,15 @@ int main (int argc, char** argv)
         const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
         juce::File f = dir.getChildFile ("editor-assistant.png"); f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat png; png.writeImageToStream (img, os);
     }
+    // Repair page after Learn has scanned the test signal
+    {
+        clickTab (*ed, "Repair"); juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+        const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        juce::File f = dir.getChildFile ("editor-repair.png"); f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat png; png.writeImageToStream (img, os);
+        proc.learnUndo(); proc.learnStart (true, true);
+        for (int i = 0; i < 12000 && (proc.learnBusy() || proc.learnReady()); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+        std::printf ("scan: %s\n", proc.learnMessage().toRawUTF8());
+    }
     std::printf ("latency %d samples\n", proc.getLatencySamples());
     return 0;
 }

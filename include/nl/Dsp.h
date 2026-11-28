@@ -538,20 +538,209 @@ struct TruePeak // 4x interpolation with a short windowed-sinc filter
     }
 };
 
+// ---------------------------------------------------------------- Repair: runs first in the chain, live, with a fixed delay (kPre + kN - 1 samples) so switching tools never changes the latency
+struct Fft // radix 2, tables made once; no allocation while running
+{
+    int n = 0; std::vector<int> rev; std::vector<double> c, s;
+    void init (int N)
+    {
+        n = N; rev.assign ((size_t) N, 0); c.assign ((size_t) N / 2, 0.0); s.assign ((size_t) N / 2, 0.0);
+        for (int i = 1, j = 0; i < N; ++i) { int bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; rev[(size_t) i] = j; }
+        for (int i = 0; i < N / 2; ++i) { c[(size_t) i] = std::cos (-2.0 * kPi * i / N); s[(size_t) i] = std::sin (-2.0 * kPi * i / N); }
+    }
+    void run (double* re, double* im) const // forward; call run (im, re) for the unscaled inverse
+    {
+        for (int i = 1; i < n; ++i) { const int j = rev[(size_t) i]; if (i < j) { std::swap (re[i], re[j]); std::swap (im[i], im[j]); } }
+        for (int len = 2; len <= n; len <<= 1)
+        {
+            const int h = len / 2, st = n / len;
+            for (int i = 0; i < n; i += len) for (int k = 0; k < h; ++k)
+            {
+                const double wr = c[(size_t) (k * st)], wi = s[(size_t) (k * st)], ur = re[i + k], ui = im[i + k], xr = re[i + k + h], xi = im[i + k + h], vr = xr * wr - xi * wi, vi = xr * wi + xi * wr;
+                re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + h] = ur - vr; im[i + k + h] = ui - vi;
+            }
+        }
+    }
+};
+
+struct Declick // one channel: removes clicks and rebuilds flat-topped (clipped) peaks, with a fixed lookahead
+{
+    static constexpr int B = 1024, M = B - 1, W = 96, D = 256, GAP = 48, MAXSPAN = 60;
+    float x[B] = {}, r[B] = {}; long n = 0; float lm = -7.0f;
+    long runA = -1; bool pend = false; long pa = 0, pc = 0;
+    bool haveReg = false; long regA = 0, regC = 0; int fixedClicks = 0, fixedClips = 0;
+    void reset() { for (auto& v : x) v = 0; for (auto& v : r) v = 0; n = 0; lm = -7.0f; runA = -1; pend = false; haveReg = false; fixedClicks = fixedClips = 0; }
+    inline float at (long i) const { return x[i & M]; }
+    void fixClip (long a, long c)
+    {
+        const long p[4] = { a - 2, a - 1, c + 1, c + 2 }; double v[4]; for (int j = 0; j < 4; ++j) v[j] = at (p[j]);
+        for (long i = a; i <= c; ++i)
+        {
+            double y = 0; for (int j = 0; j < 4; ++j) { double w = 1; for (int m = 0; m < 4; ++m) if (m != j) w *= (double) (i - p[m]) / (double) (p[j] - p[m]); y += w * v[j]; }
+            const float xi = at (i), ax = std::abs (xi), ay = (float) std::abs (y); x[i & M] = (xi < 0 ? -1.0f : 1.0f) * std::max (ax, std::min (ay, ax * 2.0f));
+        }
+        ++fixedClips;
+    }
+    void fixClick (long a, long c)
+    {
+        const double x0 = at (a - 1), x1 = at (c + 1), d0 = at (a - 1) - at (a - 2), d1 = at (c + 2) - at (c + 1); const double nn = (double) (c - a + 2);
+        for (long i = a; i <= c; ++i)
+        {
+            const double t = (double) (i - a + 1) / nn, t2 = t * t, t3 = t2 * t;
+            x[i & M] = (float) ((2 * t3 - 3 * t2 + 1) * x0 + (t3 - 2 * t2 + t) * d0 * nn + (-2 * t3 + 3 * t2) * x1 + (t3 - t2) * d1 * nn);
+        }
+        ++fixedClicks;
+    }
+    inline float tick (float in, bool clipOn, bool clkOn, float sens, bool crackle)
+    {
+        x[n & M] = in; const float ab = n >= 3 ? std::abs (in - (3 * at (n - 1) - 3 * at (n - 2) + at (n - 3))) : 0.0f; r[n & M] = ab;
+        { const float med = std::exp (lm); lm += (ab > med ? 1.0f : -1.0f) * 0.0004f; lm = clampv (lm, -16.0f, 0.0f); }
+        if (pend && n == pc + 2) { fixClip (pa, pc); pend = false; } // the rebuild needs two samples after the flat top
+        if (clipOn && n >= 2)
+        {
+            const bool flat = std::abs (in) > 0.3f && std::abs (in - at (n - 1)) < 1.0e-6f;
+            if (flat) { if (runA < 0) runA = n - 1; }
+            else if (runA >= 0) { const long c = n - 1, len = c - runA + 1; if (len >= 3 && len <= 120 && runA >= 2 && ! pend) { pend = true; pa = runA; pc = c; } runA = -1; }
+        }
+        else runA = -1;
+        const long i = n - W; // candidate click: the sample W behind the newest one, so there is room on both sides to judge it
+        if (clkOn && i >= W + 4)
+        {
+            const int G = crackle ? 6 : 12; const float k = (crackle ? 4.0f : 6.0f) - sens * 0.02f, minA = crackle ? 0.006f : 0.03f, v = r[i & M], med = std::exp (lm) + 1.0e-6f;
+            if (v >= minA && v >= 10.0f * med)
+            {
+                float mx = 0; bool pk = true;
+                for (long j = i - W; j <= i + W; ++j) { const float q = r[j & M]; if (std::abs (j - i) > G && q > mx) mx = q; if (std::abs (j - i) <= G && j != i && q > v) pk = false; }
+                if (pk && v >= k * mx) { if (haveReg && i - regC < GAP) regC = i; else { if (haveReg) finishRegion(); haveReg = true; regA = regC = i; } }
+            }
+        }
+        if (haveReg && (i - regC >= GAP || regC - regA > MAXSPAN)) finishRegion();
+        const float out = at (n - D); ++n; return out;
+    }
+    void finishRegion() { const long a = std::max<long> (3, regA - 4), c = regC + 6; if (c + 2 < n) fixClick (a, c); haveReg = false; }
+};
+
+struct Repair
+{
+    static constexpr int kN = 2048, kH = 512, kPre = Declick::D;
+    static constexpr int latency() { return kPre + kN - 1; }
+    bool on = false;
+    bool dnOn = false; float dnAmt = 12, dnSens = 50;
+    bool humOn = false; float humF0 = 60, humDepth = 30; int humHarm = 6;
+    bool clkOn = false; int clkMode = 0; float clkSens = 50;
+    bool clipOn = false;
+    bool essOn = false; float essAmt = 6, essFreq = 6000;
+    bool azOn = false; int azLag = 0;
+    bool toneOn = false; float toneDepth = 30, toneF[4] = { 0, 0, 0, 0 };
+    bool verbOn = false; float verbAmt = 40, verbRt = 1.2f;
+    bool plosOn = false; float plosAmt = 12;
+    const float* noise = nullptr; int noiseBins = 0; // noise profile magnitudes at this FFT size (set by the plugin when it has one)
+    // ---- state
+    double fs = 44100; Declick dc[2]; Biquad hum[8], tone[4]; float cHumF = -1, cHumD = -1; int cHumH = -1; float cTone[4] = { -1, -1, -1, -1 }, cToneD = -1;
+    std::vector<float> dly[2]; int dp = 0; Fft fft; std::vector<double> win, re[2], im[2], ore, oim; std::vector<float> inb[2], acc[2], prev, g, vprev, late, mag;
+    std::vector<std::vector<float>> hist; long cnt = 0; int hop = 0, hb = kN / 2, D = 1, hi = 0; float lfAvg = 1.0e-9f, decay = 0.9f;
+    float onMix = 0; // 0 = bypass, 1 = repair; a short crossfade so switching never clicks
+    void prepare (double sr)
+    {
+        fs = sr; dc[0].reset(); dc[1].reset(); for (auto& b : hum) b.reset(); for (auto& b : tone) b.reset(); cHumF = cHumD = -1; cHumH = -1; cToneD = -1; for (auto& f : cTone) f = -1;
+        for (int c = 0; c < 2; ++c) { dly[c].assign (128, 0.0f); inb[c].assign ((size_t) kN, 0.0f); acc[c].assign ((size_t) kN, 0.0f); re[c].assign ((size_t) kN, 0.0); im[c].assign ((size_t) kN, 0.0); }
+        dp = 0; for (int c = 0; c < 2; ++c) dryBuf[c].assign ((size_t) latency() + 1, 0.0f); dryP = 0; fft.init (kN); win.assign ((size_t) kN, 0.0); for (int i = 0; i < kN; ++i) win[(size_t) i] = std::sqrt (0.5 - 0.5 * std::cos (2.0 * kPi * i / kN));
+        ore.assign ((size_t) kN, 0.0); oim.assign ((size_t) kN, 0.0); prev.assign ((size_t) hb, 1.0f); g.assign ((size_t) hb, 1.0f); vprev.assign ((size_t) hb, 1.0f); late.assign ((size_t) hb, 0.0f); mag.assign ((size_t) hb, 0.0f);
+        D = std::max (1, (int) std::lround (0.05 * sr / kH)); hist.assign ((size_t) D, std::vector<float> ((size_t) hb, 0.0f)); hi = 0; cnt = 0; hop = 0; lfAvg = 1.0e-9f; onMix = on ? 1.0f : 0.0f;
+    }
+    void updateFilters()
+    {
+        if (cHumF != humF0 || cHumD != humDepth || cHumH != humHarm)
+        {
+            cHumF = humF0; cHumD = humDepth; cHumH = humHarm;
+            for (int h = 1; h <= 8; ++h) { const double f = (double) humF0 * h; if (h > humHarm || f > fs / 2 - 100 || humDepth <= 0) hum[h - 1].set (1, 0, 0, 1, 0, 0); else hum[h - 1].peaking (fs, f, 18 + h * 4, -humDepth * (h == 1 ? 1.0 : 0.8)); }
+        }
+        bool ch = cToneD != toneDepth; for (int i = 0; i < 4; ++i) ch = ch || cTone[i] != toneF[i];
+        if (ch) { cToneD = toneDepth; for (int i = 0; i < 4; ++i) { cTone[i] = toneF[i]; if (toneF[i] < 20 || toneF[i] > fs / 2 - 100 || toneDepth <= 0) tone[i].set (1, 0, 0, 1, 0, 0); else tone[i].peaking (fs, toneF[i], 30, -toneDepth); } }
+    }
+    void frame (int) ; // one STFT frame for both channels
+    inline void process (float& l, float& r)
+    {
+        const float target = on ? 1.0f : 0.0f; onMix += (target - onMix) * 0.002f; if (std::abs (target - onMix) < 1.0e-4f) onMix = target;
+        const float dl = l, dr = r; // the dry path is delayed like the repaired one
+        float x[2] = { l, r };
+        // left/right time offset: the early side is delayed
+        for (int c = 0; c < 2; ++c) { dly[c][(size_t) (dp & 127)] = x[c]; } ++dp;
+        if (azOn && azLag != 0) { const int lag = std::min (azLag < 0 ? -azLag : azLag, 100); const int ch = azLag > 0 ? 0 : 1; x[ch] = dly[ch][(size_t) ((dp - 1 - lag) & 127)]; }
+        const bool crk = clkMode == 1;
+        for (int c = 0; c < 2; ++c) x[c] = dc[c].tick (x[c], clipOn, clkOn, clkSens, crk);
+        updateFilters();
+        if (humOn) for (int c = 0; c < 2; ++c) for (int h = 0; h < humHarm && h < 8; ++h) x[c] = hum[h].tick (x[c], c);
+        if (toneOn) for (int c = 0; c < 2; ++c) for (int i = 0; i < 4; ++i) if (toneF[i] >= 20) x[c] = tone[i].tick (x[c], c);
+        // STFT: always running (gain 1 when nothing is on) so the output is continuous when a tool is switched on
+        const int wp = (int) (cnt % kN); float o[2];
+        for (int c = 0; c < 2; ++c) { inb[c][(size_t) wp] = x[c]; }
+        if (++hop >= kH && cnt >= kN - 1) { hop = 0; frame (wp); }
+        else if (hop >= kH) hop = 0;
+        const long p = cnt - (kN - 1);
+        for (int c = 0; c < 2; ++c) { o[c] = 0; if (p >= 0) { const size_t k = (size_t) (p % kN); o[c] = acc[c][k]; acc[c][k] = 0; } }
+        ++cnt;
+        const float d0 = delayed (0, dl), d1 = delayed (1, dr);
+        dryP = (dryP + 1) % (int) dryBuf[0].size();
+        l = d0 + (o[0] - d0) * onMix; r = d1 + (o[1] - d1) * onMix;
+    }
+    std::vector<float> dryBuf[2]; int dryP = 0; // the dry path gets the same total delay as the repaired one
+    float delayed (int c, float in)
+    {
+        const size_t L = dryBuf[c].size(); dryBuf[c][(size_t) dryP] = in; return dryBuf[c][(size_t) ((dryP + 1) % (int) L)];
+    }
+};
+inline void Repair::frame (int wp)
+{
+    const int N = kN, hbn = hb; const double bw = fs / N;
+    for (int c = 0; c < 2; ++c) for (int i = 0; i < N; ++i) { re[c][(size_t) i] = (double) inb[c][(size_t) ((wp + 1 + i) % N)] * win[(size_t) i]; im[c][(size_t) i] = 0.0; }
+    fft.run (re[0].data(), im[0].data()); fft.run (re[1].data(), im[1].data());
+    for (int k = 0; k < hbn; ++k) { mag[(size_t) k] = (float) ((std::hypot (re[0][(size_t) k], im[0][(size_t) k]) + std::hypot (re[1][(size_t) k], im[1][(size_t) k])) * 0.5 + 1.0e-12); g[(size_t) k] = 1.0f; }
+    const bool nz = dnOn && noise != nullptr && noiseBins == hbn;
+    if (nz)
+    {
+        const float over = 1.0f + dnSens / 40.0f, fl = db2g (-dnAmt);
+        for (int k = 0; k < hbn; ++k) g[(size_t) k] = std::max (fl, 1.0f - over * noise[k] / mag[(size_t) k]);
+        for (int k = 0; k < hbn; ++k) { const float s3 = (g[(size_t) std::max (0, k - 1)] + g[(size_t) k] + g[(size_t) std::min (hbn - 1, k + 1)]) / 3.0f, pv = prev[(size_t) k]; prev[(size_t) k] = s3 < pv ? pv * 0.5f + s3 * 0.5f : pv * 0.2f + s3 * 0.8f; }
+        for (int k = 0; k < hbn; ++k) g[(size_t) k] = prev[(size_t) k];
+    }
+    else for (int k = 0; k < hbn; ++k) prev[(size_t) k] = 1.0f;
+    {   // late reverb: the level of the room tail from about 50 ms ago, taken down
+        auto& old = hist[(size_t) hi]; const float dec = std::pow (10.0f, -60.0f * ((float) D * (float) kH / (float) fs) / std::max (0.1f, verbRt) / 20.0f);
+        if (verbOn) for (int k = 0; k < hbn; ++k) { late[(size_t) k] = dec * old[(size_t) k]; const float v = std::max (db2g (-18.0f), 1.0f - verbAmt / 100.0f * 1.5f * late[(size_t) k] / mag[(size_t) k]); vprev[(size_t) k] = v < vprev[(size_t) k] ? v : vprev[(size_t) k] * 0.6f + v * 0.4f; g[(size_t) k] *= vprev[(size_t) k]; }
+        else for (int k = 0; k < hbn; ++k) vprev[(size_t) k] = 1.0f;
+        for (int k = 0; k < hbn; ++k) { old[(size_t) k] = mag[(size_t) k]; } hi = (hi + 1) % D;
+    }
+    if (plosOn) { double lf = 0, al = 0; for (int k = 1; k < hbn; ++k) { const double p = (double) mag[(size_t) k] * mag[(size_t) k]; al += p; if (k * bw < 150) lf += p; } if (lf / al > 0.85 && lf > lfAvg * 10) { const float cg = db2g (-plosAmt); for (int k = 1; k * bw < 180; ++k) g[(size_t) k] *= cg; } lfAvg = (float) (lfAvg * 0.98 + lf * 0.02); }
+    if (essOn)
+    {
+        double hf = 0, al = 0; for (int k = 1; k < hbn; ++k) { const double p = (double) mag[(size_t) k] * mag[(size_t) k]; al += p; if (k * bw > essFreq && k * bw < 12000) hf += p; }
+        const double rr = hf / (al + 1.0e-20);
+        if (rr > 0.25) { const float cg = db2g (-(float) std::min ((double) essAmt, (rr - 0.25) * 60.0)); for (int k = (int) std::floor (essFreq / bw * 0.85); k < std::min (hbn, (int) (12000 / bw * 1.15)); ++k) g[(size_t) k] *= cg; }
+    }
+    for (int c = 0; c < 2; ++c)
+    {
+        for (int k = 0; k < hbn; ++k) { const double gg = g[(size_t) k]; re[c][(size_t) k] *= gg; im[c][(size_t) k] *= gg; if (k > 0) { re[c][(size_t) (N - k)] = re[c][(size_t) k]; im[c][(size_t) (N - k)] = -im[c][(size_t) k]; } }
+        re[c][(size_t) hbn] = 0; im[c][(size_t) hbn] = 0;
+        fft.run (im[c].data(), re[c].data()); // inverse (unscaled): real part is in re
+        for (int i = 0; i < N; ++i) acc[c][(size_t) ((wp + 1 + i) % N)] += (float) (re[c][(size_t) i] / N * win[(size_t) i] * 0.5);
+    }
+}
+
 // ---------------------------------------------------------------- the chain
 struct Engine
 {
-    Rebalance reb; Eq eq; SofterPaws res; LowEnd low; MultiPaw mb; ClawShaper tr; Warmth warm; Width width; Maximizer max; Loudness loud; TruePeak tp;
+    Repair rep; Rebalance reb; Eq eq; SofterPaws res; LowEnd low; MultiPaw mb; ClawShaper tr; Warmth warm; Width width; Maximizer max; Loudness loud; TruePeak tp;
     float inPk[2] = {}, outPk[2] = {};
-    void prepare (double fs) { reb.prepare (fs); eq.prepare (fs); res.prepare (fs); low.prepare (fs); mb.prepare (fs); tr.prepare (fs); warm.prepare (fs); width.prepare (fs); max.prepare (fs); loud.prepare (fs); tp = TruePeak(); }
-    int latency() const { return max.latency() + Warmth::latency(); }
+    void prepare (double fs) { rep.prepare (fs); reb.prepare (fs); eq.prepare (fs); res.prepare (fs); low.prepare (fs); mb.prepare (fs); tr.prepare (fs); warm.prepare (fs); width.prepare (fs); max.prepare (fs); loud.prepare (fs); tp = TruePeak(); }
+    int latency() const { return max.latency() + Warmth::latency() + Repair::latency(); }
     void process (float* L, float* R, int n)
     {
         for (int s = 0; s < n; ++s)
         {
             float l = L[s], r = R[s];
             inPk[0] = std::max (inPk[0], std::abs (l)); inPk[1] = std::max (inPk[1], std::abs (r));
-            reb.process (l, r); eq.process (l, r); res.process (l, r); low.process (l, r); mb.process (l, r); tr.process (l, r); warm.process (l, r); width.process (l, r); max.process (l, r);
+            rep.process (l, r); reb.process (l, r); eq.process (l, r); res.process (l, r); low.process (l, r); mb.process (l, r); tr.process (l, r); warm.process (l, r); width.process (l, r); max.process (l, r);
             outPk[0] = std::max (outPk[0], std::abs (l)); outPk[1] = std::max (outPk[1], std::abs (r));
             loud.process (l, r); tp.process (l, r);
             L[s] = l; R[s] = r;

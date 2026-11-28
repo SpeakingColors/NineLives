@@ -286,6 +286,110 @@ inline Buf render (const Engine& base, const Buf& in, bool maxOn)
     return o;
 }
 
+// ---------------------------------------------------------------- repair: find what is wrong with a track (a port of the mockup's scan), learn its noise, set the Repair tools
+struct Scan
+{
+    bool ok = false; float floorDb = -120, flat = 0, humHz = 60, humDb = 0, sibPct = 0, azGain = 0, secs = 0; int clicks = 0, crackle = 0, clips = 0, azLag = 0; std::vector<std::pair<float, float>> whines; // whines: frequency, dB above its surroundings
+};
+inline std::vector<double> avgSpec (const std::vector<float>& x, int N)
+{
+    std::vector<double> p ((size_t) N / 2, 0.0), re ((size_t) N), im ((size_t) N); const int fr = std::min (40, (int) (x.size() / (size_t) N)); if (fr < 1) return p;
+    const int step = std::max (1, (int) (x.size() / (size_t) N / (size_t) std::max (1, fr))); int used = 0;
+    for (int f = 0; f < fr; ++f)
+    {
+        const size_t o = (size_t) f * step * N; if (o + N > x.size()) break;
+        for (int i = 0; i < N; ++i) { re[(size_t) i] = x[o + (size_t) i] * (0.5 - 0.5 * std::cos (2 * kPi * i / N)); im[(size_t) i] = 0; }
+        fft (re.data(), im.data(), N); for (int k = 0; k < N / 2; ++k) p[(size_t) k] += re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k]; ++used;
+    }
+    for (auto& v : p) v /= std::max (1, used);
+    return p;
+}
+inline Scan scanIssues (const Buf& b)
+{
+    Scan sc; const double fs = b.fs; const size_t n = std::min (b.size(), (size_t) (fs * 60)); if (n < 16384) return sc;
+    const std::vector<float> Lw (b.L.begin(), b.L.begin() + (long) n), Rw (b.R.begin(), b.R.begin() + (long) n);
+    std::vector<std::pair<double, size_t>> fr; for (size_t o = 0; o + 2048 <= n; o += 2048) { double e = 0; for (size_t i = o; i < o + 2048; ++i) e += (double) Lw[i] * Lw[i]; fr.push_back ({ 10.0 * std::log10 (e / 2048 + 1e-20), o }); }
+    std::sort (fr.begin(), fr.end()); const auto q = fr[(size_t) std::floor ((double) fr.size() * 0.05)]; sc.floorDb = (float) q.first;
+    { std::vector<double> re (2048), im (2048, 0.0); for (int i = 0; i < 2048; ++i) re[(size_t) i] = Lw[q.second + (size_t) i] * (0.5 - 0.5 * std::cos (2 * kPi * i / 2048)); fft (re.data(), im.data(), 2048);
+      double lg = 0, ar = 0; int c = 0; for (int k = 20; k < 900; ++k) { const double p = re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k] + 1e-20; lg += std::log (p); ar += p; ++c; } sc.flat = (float) (std::exp (lg / c) / (ar / c)); }
+    std::vector<float> quiet; if (q.first < -40.0) { const size_t m = std::max<size_t> (1, fr.size() / 10); for (size_t i = 0; i < m; ++i) quiet.insert (quiet.end(), Lw.begin() + (long) fr[i].second, Lw.begin() + (long) fr[i].second + 2048); }
+    const int N = 16384; const double bw = fs / N; const std::vector<double> P = avgSpec (quiet.size() >= (size_t) N ? quiet : Lw, N);
+    double bestSc = 0; float bestF = 0;
+    for (float f0 : { 50.0f, 60.0f })
+    {
+        double s = 0; for (int h = 1; h <= 4; ++h) { const int k = (int) std::lround (f0 * h / bw); std::vector<double> nb; for (int j = k - 14; j <= k + 14; ++j) if (std::abs (j - k) > 3 && j > 0) nb.push_back (P[(size_t) j]); std::sort (nb.begin(), nb.end());
+            const double med = nb[nb.size() / 2] + 1e-20, pk = std::max ({ P[(size_t) k - 1], P[(size_t) k], P[(size_t) k + 1] }); s += std::max (0.0, 10.0 * std::log10 (pk / med)); }
+        s /= 4; if (s > bestSc) { bestSc = s; bestF = f0; }
+    }
+    sc.humHz = bestF > 0 ? bestF : 60.0f; sc.humDb = (float) bestSc;
+    { Declick d; d.reset(); for (size_t i = 0; i < n; ++i) d.tick (Lw[i], true, true, 50.0f, false); Declick e; e.reset(); for (size_t i = 0; i < n; ++i) e.tick (Rw[i], true, true, 50.0f, false); sc.clicks = d.fixedClicks + e.fixedClicks; sc.clips = d.fixedClips + e.fixedClips;
+      Declick c; c.reset(); for (size_t i = 0; i < n; ++i) c.tick (Lw[i], false, true, 50.0f, true); sc.crackle = c.fixedClicks; }
+    { int sib = 0, tot = 0; std::vector<double> re (1024), im (1024); for (size_t o = 0; o + 1024 <= n; o += 4096) { double e0 = 0; for (int i = 0; i < 1024; ++i) { re[(size_t) i] = Lw[o + (size_t) i]; im[(size_t) i] = 0; e0 += re[(size_t) i] * re[(size_t) i]; } if (e0 < 1.0e-4) continue;
+        fft (re.data(), im.data(), 1024); double hf = 0, al = 0; for (int k = 1; k < 512; ++k) { const double p = re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k], f = k * fs / 1024; al += p; if (f > 5000 && f < 10000) hf += p; } ++tot; if (hf / al > 0.3) ++sib; }
+      sc.sibPct = tot ? 100.0f * (float) sib / (float) tot : 0.0f; }
+    { const size_t na = std::min (b.size(), (size_t) (fs * 20)), st = (size_t) ((double) na * 0.3), len = std::min ((size_t) (fs * 4), na - st - 200); const int mx = (int) std::lround (fs * 0.001); int best = 0; double bv = -1e30, c0 = 0;
+      for (int lag = -mx; lag <= mx; ++lag) { double s = 0; for (size_t i = st; i < st + len; i += 2) s += (double) b.L[i] * b.R[(size_t) ((long) i + lag)]; if (lag == 0) c0 = s; if (s > bv) { bv = s; best = lag; } }
+      sc.azLag = best; sc.azGain = bv > 0 && c0 > 0 ? (float) (10.0 * std::log10 (bv / c0)) : 0.0f; }
+    { // steady whines: tones that are there nearly all the time, far above their surroundings, and not mains hum
+      std::vector<std::pair<float, float>> out; const std::vector<double>& PP = P;
+      for (int k = (int) std::ceil (1000 / bw); k < std::min (N / 2 - 41, (int) (18000 / bw)); ++k)
+      {
+          if (! (PP[(size_t) k] >= PP[(size_t) k - 1] && PP[(size_t) k] >= PP[(size_t) k + 1])) continue;
+          std::vector<double> nb; for (int j = k - 40; j <= k + 40; ++j) if (std::abs (j - k) > 4) nb.push_back (PP[(size_t) j]); std::sort (nb.begin(), nb.end());
+          const double ex = 10.0 * std::log10 (PP[(size_t) k] / (nb[nb.size() / 2] + 1e-20)), f = k * bw;
+          if (ex > 20 && ! (f < 1500 && (std::abs (f / 50 - std::round (f / 50)) < 0.02 || std::abs (f / 60 - std::round (f / 60)) < 0.02))) out.push_back ({ (float) f, (float) ex });
+      }
+      std::sort (out.begin(), out.end(), [] (auto& a, auto& c) { return a.second > c.second; }); if (out.size() > 6) out.resize (6);
+      std::vector<double> re (4096), im (4096);
+      for (auto& w : out)
+      {
+          int hit = 0, tot = 0;
+          for (size_t o = 0; o + 4096 < Lw.size() && tot < 30; o += Lw.size() / 30) { for (int i = 0; i < 4096; ++i) { re[(size_t) i] = Lw[o + (size_t) i] * (0.5 - 0.5 * std::cos (2 * kPi * i / 4096)); im[(size_t) i] = 0; } fft (re.data(), im.data(), 4096);
+              const int k = (int) std::lround (w.first / (fs / 4096)); const double p = re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k]; double nb = 0; for (int j = k - 12; j <= k + 12; ++j) if (std::abs (j - k) > 2) nb += re[(size_t) j] * re[(size_t) j] + im[(size_t) j] * im[(size_t) j]; nb /= 20; if (p > nb * 20) ++hit; ++tot; }
+          if (tot && (double) hit / tot > 0.85) sc.whines.push_back (w);
+      }
+    }
+    sc.secs = (float) ((double) n / fs); sc.ok = true; return sc;
+}
+// the noise of the quietest 8 percent of the track, as magnitudes at the Repair FFT size (the same N and window the live tool uses)
+inline std::vector<float> learnNoise (const Buf& b)
+{
+    constexpr int N = Repair::kN, H = Repair::kH, hb = N / 2; std::vector<float> noise ((size_t) hb, 0.0f); if (b.size() < (size_t) N * 3) return noise;
+    std::vector<double> win ((size_t) N); for (int i = 0; i < N; ++i) win[(size_t) i] = std::sqrt (0.5 - 0.5 * std::cos (2.0 * kPi * i / N));
+    const int nfr = (int) ((b.size() - (size_t) N) / (size_t) H) + 1; std::vector<std::pair<double, int>> en;
+    for (int f = 0; f < nfr; ++f) { double e = 0; const size_t o = (size_t) f * H; for (int i = 0; i < N; i += 4) e += (double) b.L[o + (size_t) i] * b.L[o + (size_t) i] + (double) b.R[o + (size_t) i] * b.R[o + (size_t) i]; en.push_back ({ e, f }); }
+    std::sort (en.begin(), en.end()); const size_t pick = std::max<size_t> (4, (size_t) ((double) nfr * 0.08)); std::vector<double> re ((size_t) N), im ((size_t) N);
+    for (size_t pi = 0; pi < std::min (pick, en.size()); ++pi)
+    {
+        const size_t o = (size_t) en[pi].second * H; for (int i = 0; i < N; ++i) { re[(size_t) i] = (b.L[o + (size_t) i] + b.R[o + (size_t) i]) * 0.5 * win[(size_t) i]; im[(size_t) i] = 0; } fft (re.data(), im.data(), N);
+        for (int k = 0; k < hb; ++k) noise[(size_t) k] += (float) (std::hypot (re[(size_t) k], im[(size_t) k]) / (double) std::min (pick, en.size()));
+    }
+    return noise;
+}
+struct Finding { std::string key, title, text; bool automatic = true, need = false; };
+// writes the tools the scan calls for into rep (switches on only what is needed) and lists what it found
+inline std::vector<Finding> repairFromScan (const Scan& d, Repair& rep, bool apply)
+{
+    std::vector<Finding> F; auto hz = [] (float f) { return f >= 1000 ? std::to_string ((int) std::lround (f)) + " Hz" : std::to_string ((int) std::lround (f)) + " Hz"; };
+    const bool noise = d.floorDb > -60 && d.flat > 0.25f;
+    F.push_back ({ "dn", "Background noise", noise ? "Hiss or noise at about " + std::to_string ((int) std::lround (d.floorDb)) + " dBFS in the quiet parts. De-noise learns it and lowers it." : "Quiet parts sit at " + std::to_string ((int) std::lround (d.floorDb)) + " dBFS" + (d.flat > 0.25f ? "." : " and sound like music, not noise. Fine."), true, noise });
+    const bool hum = d.humDb > 6.0f; F.push_back ({ "hum", "Hum", hum ? std::to_string ((int) std::lround (d.humHz)) + " Hz hum and harmonics stick out by about " + std::to_string ((int) std::lround (d.humDb)) + " dB." : "No clear 50 or 60 Hz hum.", true, hum });
+    const bool clk = d.clicks > 3; F.push_back ({ "clk", "Clicks and pops", clk ? std::to_string (d.clicks) + " clicks in the first " + std::to_string ((int) std::lround (d.secs)) + " s." : "No clicks found.", true, clk });
+    const bool clip = d.clips > 2; F.push_back ({ "clip", "Clipping", clip ? std::to_string (d.clips) + " flat-topped spots; De-clip rebuilds the peaks." : "No clipping found.", true, clip });
+    const bool az = std::abs (d.azLag) >= 2 && d.azGain > 0.05f; F.push_back ({ "az", "Left and right out of time", az ? "The right side is " + std::to_string (std::abs (d.azLag)) + " samples " + (d.azLag > 0 ? "late" : "early") + " (thin, phasey sound). Azimuth lines them up." : "Left and right are in time.", true, az });
+    const bool tone = ! d.whines.empty(); { std::string t; for (auto& w : d.whines) t += (t.empty() ? "" : ", ") + hz (w.first); F.push_back ({ "tone", "Steady whines and tones", tone ? "Steady tones at " + t + " through the whole track (screen, charger or gear whine)." : "No steady whines found.", true, tone }); }
+    const bool ess = d.sibPct > 8.0f; F.push_back ({ "ess", "Sharp S sounds and hats", ess ? std::to_string ((int) std::lround (d.sibPct)) + "% of the track is heavy at 5 to 10 kHz. De-ess may help; Learn leaves it to your ear." : "Top end looks calm.", false, ess });
+    F.push_back ({ "verb", "Too much room or reverb", "Not measured automatically yet. Switch De-reverb on if the track sounds washed out.", false, false });
+    F.push_back ({ "plos", "Plosives and wind", "Mainly for vocal recordings; kicks would trip it on a full mix. Switch on by hand.", false, false });
+    if (apply)
+    {
+        rep.dnOn = noise; rep.humOn = hum; if (hum) rep.humF0 = d.humHz; rep.clkOn = clk; rep.clkMode = 0; rep.clipOn = clip; rep.azOn = az; rep.azLag = az ? d.azLag : 0;
+        rep.toneOn = tone; for (int i = 0; i < 4; ++i) rep.toneF[i] = i < (int) d.whines.size() ? d.whines[(size_t) i].first : 0.0f;
+        rep.on = noise || hum || clk || clip || az || tone || rep.essOn || rep.verbOn || rep.plosOn;
+    }
+    return F;
+}
+
 // ---------------------------------------------------------------- what the person asks for (the assistant page) and what Learn reports back
 struct Macros
 {
