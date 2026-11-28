@@ -199,4 +199,5 @@ jobs:
           assets=("$ZIP" extra/* SHA256SUMS.txt)
           if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" "${assets[@]}" --clobber
           else gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --prerelease --title "$PRODUCT $TAG (test build)" --notes "Test build."; fi
+          for a in vst3.pkg app.pkg doc.pkg; do gh release delete-asset "$TAG" "$a" -y 2>/dev/null || true; done   # leftovers of the first run
           if [ -f release/NOTES.md ]; then gh release edit "$TAG" --notes-file release/NOTES.md --prerelease; fi
