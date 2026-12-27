@@ -1,0 +1,200 @@
+      |             ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:42:74: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+   42 |             if (i == "tr") return (v ("tr_punch") + v ("tr_sus")) / 200; if (i == "warm") return std::min (1.0f, v ("warm_drive") / 100 * v ("warm_wet") / 100 * 1.5f); if (i == "width") { float s = 0; for (int b = 1; b <= 4; ++b) s += std::abs (c.proc.v ("width_w" + String (b)) - 100); return std::min (1.0f, s / 120); } return juce::jlimit (0.0f, 1.0f, v ("max_gain") / 12);
+      |                                                                          ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘virtual void ninelives::NineLivesEditor::Content::TRow::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&)’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:69:113: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+   69 |         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { if (w.deltaY != 0) { c.tPage += w.deltaY > 0 ? -1 : 1; c.fillTargets(); } }
+      |                                                                                                        ~~~~~~~~~^~~~
+[ 16%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/src/PluginProcessor.cpp.o
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In constructor ‘ninelives::NineLivesEditor::Content::Content(ninelives::NineLivesProcessor&, ninelives::NineLivesEditor&)’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:135:9: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+  135 |         for (int i = 0; i < (int) modInfos().size(); ++i) addAndMakeVisible (cards.add (new Card (*this, i))); placeCards();
+      |         ^~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:135:112: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+  135 |         for (int i = 0; i < (int) modInfos().size(); ++i) addAndMakeVisible (cards.add (new Card (*this, i))); placeCards();
+      |                                                                                                                ^~~~~~~~~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘void ninelives::NineLivesEditor::Content::dropCard(const juce::String&, int)’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:148:42: warning: declaration of ‘cx’ shadows a member of ‘ninelives::NineLivesEditor::Content’ [-Wshadow]
+  148 |     void dropCard (const String& id, int cx)
+      |                                      ~~~~^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:242:11: note: shadowed declaration is here
+  242 |     float cx = 0; static constexpr int cy = 772;
+      |           ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘void ninelives::NineLivesEditor::Content::layoutCentre()’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:179:177: warning: declaration of ‘cy’ shadows a member of ‘ninelives::NineLivesEditor::Content’ [-Wshadow]
+  179 |         for (int i = 0; i < 9; ++i) { const int k = o.indexOf (modInfos()[(size_t) i].id); auto* c = chg[i + 1]; const int step = std::min (24, (904 - chgY - 25) / (row + 5)), cy = chgY + 25 + (row + k / 2) * step; c->setBounds (371 + (k % 2) * 328, cy, 318, std::min (21, step - 2)); c->setVisible (true); }
+      |                                                                                                                                                                                 ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:242:40: note: shadowed declaration is here
+  242 |     float cx = 0; static constexpr int cy = 772;
+      |                                        ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘void ninelives::NineLivesEditor::Content::fillTargets()’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:192:159: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+  192 |             if (r.genre >= 0) { r.t = nl::as::genreTarget (r.genre); r.id = String (r.t.id); r.name = String (r.t.name); r.note = "genre" + dot() + (r.t.lufs == std::round (r.t.lufs) ? whole (r.t.lufs) : String (r.t.lufs, 1)) + " LUFS"; r.setTooltip (r.name + ": a starting point made from a formula (rule of thumb), aims for " + String (r.t.lufs, 1) + " LUFS. Your own reference tracks are more exact."); }
+      |                                                                                                                                                      ~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘juce::String ninelives::NineLivesEditor::Content::changeText(int) const’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:208:9: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  208 |         if (id == "res") return "depth " + pc ("res_depth") + ", aimed at " + fmtHz (pv ("res_lo")) + " to " + fmtHz (pv ("res_hi")); if (id == "low") return "mono below " + fmtHz (pv ("low_mono")) + ", punch " + pc ("low_punch"); if (id == "mb") return "ratio " + String (pv ("mb2_ra"), 1) + ":1, threshold " + String (juce::roundToInt (pv ("mb2_th"))) + " dB"; if (id == "tr") return "punch " + pc ("tr_punch") + ", sustain " + pc ("tr_sus");
+      |         ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:208:135: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  208 |         if (id == "res") return "depth " + pc ("res_depth") + ", aimed at " + fmtHz (pv ("res_lo")) + " to " + fmtHz (pv ("res_hi")); if (id == "low") return "mono below " + fmtHz (pv ("low_mono")) + ", punch " + pc ("low_punch"); if (id == "mb") return "ratio " + String (pv ("mb2_ra"), 1) + ":1, threshold " + String (juce::roundToInt (pv ("mb2_th"))) + " dB"; if (id == "tr") return "punch " + pc ("tr_punch") + ", sustain " + pc ("tr_sus");
+      |                                                                                                                                       ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘void ninelives::NineLivesEditor::Content::pollRepair()’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:222:9: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+  222 |         for (auto* t : tools) t->poll(); for (auto* f : finds) f->poll(); const bool any = pv ("rep_on") > 0.5f; bListen->set (any && ! proc.hearOriginal.load() ? "Listening: repaired" : "Listening: original", any && ! proc.hearOriginal.load());
+      |         ^~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:222:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+  222 |         for (auto* t : tools) t->poll(); for (auto* f : finds) f->poll(); const bool any = pv ("rep_on") > 0.5f; bListen->set (any && ! proc.hearOriginal.load() ? "Listening: repaired" : "Listening: original", any && ! proc.hearOriginal.load());
+      |                                          ^~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘void ninelives::NineLivesEditor::Content::browser(juce::String, int)’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:361:9: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  361 |         if (l.empty()) d->say ("Nothing found."); listDialog (*d, (int) l.size(), per, page, [this, q, page] (int n) { browser (q, page + n); });
+      |         ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:361:51: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  361 |         if (l.empty()) d->say ("Nothing found."); listDialog (*d, (int) l.size(), per, page, [this, q, page] (int n) { browser (q, page + n); });
+      |                                                   ^~~~~~~~~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In lambda function:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:423:17: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  423 |                 if (auto* j = juce::ThreadPoolJob::getCurrentThreadPoolJob(); j != nullptr && j->shouldExit()) return; std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f)); if (r == nullptr || r->lengthInSamples < 9000 || r->sampleRate < 8000) { out->bad.add (f.getFileName()); continue; }
+      |                 ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:423:120: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  423 |                 if (auto* j = juce::ThreadPoolJob::getCurrentThreadPoolJob(); j != nullptr && j->shouldExit()) return; std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f)); if (r == nullptr || r->lengthInSamples < 9000 || r->sampleRate < 8000) { out->bad.add (f.getFileName()); continue; }
+      |                                                                                                                        ^~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘virtual void ninelives::NineLivesEditor::Content::timerCallback()’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:463:13: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  463 |             if (shownOrder != proc.moduleOrder() || shownTarget != proc.apvts.state.getProperty ("target").toString() + String (pv ("ma_target"))) refresh(); bPreset->set (proc.presetName(), false); bUndo->setEnabled (! proc.undoList.empty()); bRedo->setEnabled (! proc.redoList.empty()); bUndo->repaint(); bRedo->repaint(); bRef->set ("Hear Ref", proc.hearingRef()); bA->set ("A", proc.slotNow == 0); bB->set ("B", proc.slotNow == 1); bCopy->set (proc.slotNow ? "BA" : "AB", false);
+      |             ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:463:159: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  463 |             if (shownOrder != proc.moduleOrder() || shownTarget != proc.apvts.state.getProperty ("target").toString() + String (pv ("ma_target"))) refresh(); bPreset->set (proc.presetName(), false); bUndo->setEnabled (! proc.undoList.empty()); bRedo->setEnabled (! proc.redoList.empty()); bUndo->repaint(); bRedo->repaint(); bRef->set ("Hear Ref", proc.hearingRef()); bA->set ("A", proc.slotNow == 0); bB->set ("B", proc.slotNow == 1); bCopy->set (proc.slotNow ? "BA" : "AB", false);
+      |                                                                                                                                                               ^~~~~~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp: In member function ‘virtual void ninelives::NineLivesEditor::resized()’:
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:483:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  483 |     if (content == nullptr) return; const float s = (float) getWidth() / (float) designW; content->setTransform (juce::AffineTransform::scale (s)); content->setTopLeftPosition (0, 0);
+      |     ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:483:37: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  483 |     if (content == nullptr) return; const float s = (float) getWidth() / (float) designW; content->setTransform (juce::AffineTransform::scale (s)); content->setTopLeftPosition (0, 0);
+      |                                     ^~~~~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:484:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  484 |     if (border != nullptr) border->setBounds (getLocalBounds()); if (corner != nullptr) corner->setBounds (getWidth() - 14, getHeight() - 14, 14, 14); proc.apvts.state.setProperty ("uiWidth", getWidth(), nullptr);
+      |     ^~
+/home/runner/work/NineLives/NineLives/src/PluginEditor.cpp:484:66: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  484 |     if (border != nullptr) border->setBounds (getLocalBounds()); if (corner != nullptr) corner->setBounds (getWidth() - 14, getHeight() - 14, 14, 14); proc.apvts.state.setProperty ("uiWidth", getWidth(), nullptr);
+      |                                                                  ^~
+[ 17%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/src/PluginEditor.cpp.o
+[ 18%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/src/PluginEditor.cpp.o
+[ 19%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_audio_processors/juce_audio_processors.cpp.o
+[ 20%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_audio_utils/juce_audio_utils.cpp.o
+[ 21%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_gui_extra/juce_gui_extra.cpp.o
+[ 22%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics.cpp.o
+[ 23%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_audio_processors/juce_audio_processors.cpp.o
+In file included from /home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_core/system/juce_StandardHeader.h:108,
+                 from /home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_core/juce_core.h:215,
+                 from /home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_graphics/juce_graphics.h:67,
+                 from /home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics.h:68,
+                 from /home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics.cpp:55:
+/home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_core/system/juce_PlatformDefs.h:292:38: note: ‘#pragma message: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored’
+  292 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^~~~~~~
+/home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics.cpp:61:2: note: in expansion of macro ‘JUCE_COMPILER_WARNING’
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^~~~~~~~~~~~~~~~~~~~~
+In file included from /home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics.cpp:271:
+/home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/components/juce_Component.cpp:2950:6: warning: redundant redeclaration of ‘bool juce::s87IsPluginWindow(ComponentPeer&)’ in same scope [-Wredundant-decls]
+ 2950 | bool s87IsPluginWindow (ComponentPeer&);
+      |      ^~~~~~~~~~~~~~~~~
+In file included from /home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics.cpp:234:
+/home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/native/juce_Windowing_linux.cpp:776:6: note: previous declaration of ‘bool juce::s87IsPluginWindow(ComponentPeer&)’
+  776 | bool s87IsPluginWindow (ComponentPeer& p)
+      |      ^~~~~~~~~~~~~~~~~
+/home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/components/juce_Component.cpp:2951:6: warning: redundant redeclaration of ‘void juce::s87TakeKeys(ComponentPeer&, bool)’ in same scope [-Wredundant-decls]
+ 2951 | void s87TakeKeys (ComponentPeer&, bool);
+      |      ^~~~~~~~~~~
+/home/runner/work/NineLives/NineLives/build/_deps/juce-src/modules/juce_gui_basics/native/juce_Windowing_linux.cpp:782:6: note: previous declaration of ‘void juce::s87TakeKeys(ComponentPeer&, bool)’
+  782 | void s87TakeKeys (ComponentPeer& p, bool take)
+      |      ^~~~~~~~~~~
+[ 24%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_2.cpp.o
+[ 25%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_audio_utils/juce_audio_utils.cpp.o
+[ 26%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_gui_extra/juce_gui_extra.cpp.o
+[ 27%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_audio_processors/juce_audio_processors.cpp.o
+[ 28%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_gui_extra/juce_gui_extra.cpp.o
+[ 29%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics.cpp.o
+[ 30%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_3.cpp.o
+[ 31%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_2.cpp.o
+[ 32%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics.cpp.o
+[ 33%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_3.cpp.o
+[ 34%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_4.cpp.o
+[ 35%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_2.cpp.o
+[ 36%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_5.cpp.o
+[ 37%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_3.cpp.o
+[ 38%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_4.cpp.o
+[ 39%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_4.cpp.o
+[ 40%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_graphics/juce_graphics.cpp.o
+[ 41%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_5.cpp.o
+[ 42%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_graphics/juce_graphics.cpp.o
+[ 43%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_gui_basics/juce_gui_basics_5.cpp.o
+[ 44%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_graphics/juce_graphics_Harfbuzz.cpp.o
+[ 45%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_graphics/juce_graphics.cpp.o
+[ 46%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_graphics/juce_graphics_Harfbuzz.cpp.o
+[ 47%] Building C object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_graphics/juce_graphics_Sheenbidi.c.o
+[ 48%] Building C object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_graphics/juce_graphics_Sheenbidi.c.o
+[ 49%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_graphics/juce_graphics_Harfbuzz.cpp.o
+[ 50%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_events/juce_events.cpp.o
+[ 51%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_core/juce_core.cpp.o
+[ 52%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_events/juce_events.cpp.o
+[ 53%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_core/juce_core_CompilationTime.cpp.o
+[ 54%] Building C object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_graphics/juce_graphics_Sheenbidi.c.o
+[ 55%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_core/juce_core.cpp.o
+[ 56%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_data_structures/juce_data_structures.cpp.o
+[ 57%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_core/juce_core_CompilationTime.cpp.o
+[ 58%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_events/juce_events.cpp.o
+[ 59%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless.cpp.o
+[ 60%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_data_structures/juce_data_structures.cpp.o
+[ 61%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless_ara.cpp.o
+[ 62%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_core/juce_core.cpp.o
+[ 63%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_core/juce_core_CompilationTime.cpp.o
+[ 64%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless.cpp.o
+[ 65%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless_lv2_libs.cpp.o
+[ 66%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_data_structures/juce_data_structures.cpp.o
+[ 67%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_audio_basics/juce_audio_basics.cpp.o
+[ 67%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless_ara.cpp.o
+[ 68%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_audio_utils/juce_audio_utils.cpp.o
+[ 69%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless_lv2_libs.cpp.o
+[ 70%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_audio_basics/juce_audio_basics.cpp.o
+[ 71%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless.cpp.o
+[ 72%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_audio_formats/juce_audio_formats.cpp.o
+[ 73%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_audio_formats/juce_audio_formats.cpp.o
+[ 74%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless_ara.cpp.o
+[ 74%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_audio_processors_headless/juce_audio_processors_headless_lv2_libs.cpp.o
+[ 75%] Building CXX object CMakeFiles/NineLives.dir/_deps/juce-src/modules/juce_audio_devices/juce_audio_devices.cpp.o
+[ 76%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_audio_basics/juce_audio_basics.cpp.o
+[ 77%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_audio_formats/juce_audio_formats.cpp.o
+[ 78%] Building CXX object CMakeFiles/NineLivesSnapshot.dir/_deps/juce-src/modules/juce_audio_devices/juce_audio_devices.cpp.o
+[ 79%] Linking CXX static library "NineLives_artefacts/Release/libNine Lives_SharedCode.a"
+[ 79%] Built target NineLives
+[ 80%] Building CXX object CMakeFiles/NineLives_Standalone.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX.cpp.o
+[ 81%] Building CXX object CMakeFiles/NineLives_Standalone.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX_utils.cpp.o
+[ 82%] Building CXX object CMakeFiles/NineLives_Standalone.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_ARA.cpp.o
+[ 83%] Building CXX object CMakeFiles/NineLives_Standalone.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_LV2.cpp.o
+[ 84%] Building CXX object CMakeFiles/NineLives_Standalone.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_Standalone.cpp.o
+[ 85%] Building CXX object CMakeFiles/NineLives_Standalone.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_Unity.cpp.o
+[ 86%] Building CXX object CMakeFiles/NineLives_Standalone.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST2.cpp.o
+[ 87%] Building CXX object CMakeFiles/NineLives_Standalone.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp.o
+[ 88%] Linking CXX executable "NineLives_artefacts/Release/Standalone/Nine Lives"
+[ 88%] Built target NineLives_Standalone
+[ 89%] Building CXX object CMakeFiles/NineLives_VST3.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX.cpp.o
+[ 90%] Building CXX object CMakeFiles/NineLives_VST3.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX_utils.cpp.o
+[ 91%] Building CXX object CMakeFiles/NineLives_VST3.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_ARA.cpp.o
+[ 92%] Building CXX object CMakeFiles/NineLives_VST3.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_LV2.cpp.o
+[ 93%] Building CXX object CMakeFiles/NineLives_VST3.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_Standalone.cpp.o
+[ 94%] Building CXX object CMakeFiles/NineLives_VST3.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_Unity.cpp.o
+[ 95%] Building CXX object CMakeFiles/NineLives_VST3.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST2.cpp.o
+[ 96%] Building CXX object CMakeFiles/NineLives_VST3.dir/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp.o
+[ 97%] Building CXX object CMakeFiles/NineLivesWindowTest.dir/_deps/juce-src/modules/juce_audio_devices/juce_audio_devices.cpp.o
+[ 98%] Linking CXX executable NineLivesSnapshot_artefacts/Release/NineLivesSnapshot
+[ 98%] Built target NineLivesSnapshot
+[ 99%] Linking CXX executable NineLivesWindowTest_artefacts/Release/NineLivesWindowTest
+[100%] Linking CXX shared module "NineLives_artefacts/Release/VST3/Nine Lives.vst3/Contents/x86_64-linux/Nine Lives.so"
+[100%] Built target NineLivesWindowTest
+removing moduleinfo.json
+creating /home/runner/work/NineLives/NineLives/build/NineLives_artefacts/Release/VST3/Nine Lives.vst3/Contents/Resources/moduleinfo.json
+[100%] Built target NineLives_VST3
