@@ -35,13 +35,16 @@ jobs:
       - name: Build
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libx11-dev libxinerama-dev libxext-dev libxrandr-dev libxcursor-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev xvfb unzip
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNL_BUILD_SNAPSHOT=ON
+          sudo apt-get install -y libasound2-dev libx11-dev libxinerama-dev libxext-dev libxrandr-dev libxcursor-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev libxtst-dev xvfb unzip
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNL_BUILD_SNAPSHOT=ON -DNL_BUILD_WINDOW_TEST=ON
           cmake --build build --parallel 4 2>&1 | tee ci.log; exit ${PIPESTATUS[0]}
       - name: Render the real window
         run: |
           xvfb-run -a build/NineLivesSnapshot_artefacts/Release/NineLivesSnapshot snap
           ls -la snap
+      - name: Use the window with a real mouse and keyboard
+        timeout-minutes: 15
+        run: xvfb-run -a -s "-screen 0 1700x1100x24" build/NineLivesWindowTest_artefacts/Release/NineLivesWindowTest 1500
       - name: pluginval
         timeout-minutes: 20
         run: |
@@ -77,13 +80,20 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
-      contents: write   # only to push the build log to the ci-log branch
+      contents: write   # only to push the window pictures and the build log to their own branches
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNL_BUILD_SNAPSHOT=ON
           cmake --build build --config Release --parallel 4 2>&1 | tee ci.log; exit ${PIPESTATUS[0]}
+      - name: Draw the window on Windows (Ableton Live on Linux runs this one through Wine)
+        timeout-minutes: 15
+        run: |
+          ./build/NineLivesSnapshot_artefacts/Release/NineLivesSnapshot.exe snap; ls -la snap
+          mkdir -p shots && cp snap/editor-assistant.png snap/editor-eq-band.png snap/editor-repair.png snap/dialog-presets.png snap/size-100.png shots/ && cd shots && git init -q && git checkout -q -b snapshots-windows
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Window pictures on Windows from ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" snapshots-windows
       - name: Push the compiler errors to the ci-log branch
         if: failure()
         run: |
@@ -97,7 +107,7 @@ jobs:
 
   macos:
     needs: tests
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

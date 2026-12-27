@@ -1,7 +1,15 @@
-**Test build. Nothing was tuned by ear yet.** Nine Lives is a free, open source mastering plus repair plugin (Studio 87). Offline, no telemetry.
+**The whole window is here.** Nine Lives 0.2.0 has the full design: before this, large parts of it were missing.
 
-**New in 0.1.1:** on Linux there is now one file to double click, `linux/NineLives-Setup`. It installs the plugin, the app and the manual, also for DAWs from Flathub, without a password. No sound changes.
+- **Header:** presets with a browser (search, save, rename, import, export), A/B, undo, redo and a history, Gain Match, Bypass and Hear Ref.
+- **Target match graph:** your mix, your master and the zone of the target, live.
+- **Your own targets:** import tracks you love or drop them on the window, average several, star, tag and search them.
+- **Modules:** drag the cards to change the order, grab everything in the displays, a small window for each EQ band, presets per module, Delta and Reset.
+- **Repair:** a running spectrogram before and after, every tool on one page, and a log of what is being done.
+- **Looks:** the cat head, walnut sides, three colour looks, and built-in fonts, so the window looks the same in every DAW and on every system (Ableton Live on Linux too). Resize it from every side; double click the wood for 100%.
+- On Linux the DAW keeps the computer keyboard while you use the window.
 
-- Download `NineLives-<tag>.zip`: installers for Windows (.exe), macOS (.pkg), Linux (NineLives-Setup, double click it), the PDF manual and INSTALL.txt. The Windows and macOS installers are also listed as separate files, with `SHA256SUMS.txt`.
-- The installers are not signed. Windows: More info, then Run anyway. macOS: see macos-install.md in the zip or in the repo.
-- Known limits: Rebalance is a filter stand-in (no stem model); genre targets are formulas, not measurements; Repair and the assistant were only tested on synthetic signals; presets, the cat logo and colour looks are not in the plugin yet; the plugin was not opened in a real DAW yet.
+Projects saved with 0.1.x keep their settings.
+
+**Download** `NineLives-v0.2.0.zip`: installers for Windows, macOS and Linux, the PDF manual and INSTALL.txt. The installers are not signed. Windows: More info, then Run anyway. macOS: see macos-install.md in the zip.
+
+**Good to know:** nothing was tuned by ear yet. Genre targets are formulas, not measurements. Rebalance is a simple filter split until a trained stem model is in. The spike cleaner and spectral box tool of the design are not built yet. Not tried on a real Mac.

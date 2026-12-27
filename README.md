@@ -2,60 +2,51 @@
 
 <p align="center"><a href="https://ko-fi.com/studio87"><img src="https://raw.githubusercontent.com/SpeakingColors/.github/main/assets/kofi-banner.svg" alt="Support Studio 87 on Ko-fi" width="440"></a></p>
 
-Mastering and audio repair in one free plugin. An assistant matches your track to a target, fixes noise, hum, clicks and clipping on its own, and lets you save your own reference tracks as targets.
+Mastering and audio repair in one free plugin. An assistant matches your track to a target (a genre, or your own favourite tracks), fixes noise, hum, clicks and clipping, and leaves every module open for you to shape.
 
-![Nine Lives design mockup](docs/screenshot.png)
+![The Nine Lives window, Assistant page](docs/screenshot.png)
 
-*This picture shows the design mockup. The picture further down is the real plugin window.*
-
-## Status
-
-Early development. Two things exist:
-
-1. **The mockup** in `docs/mockups/` (open the HTML file in a browser). It runs a real audio engine in the browser and is the design the plugin is built to: Assistant, Repair and Modules pages, demo tracks.
-2. **A development plugin build** (VST3 and standalone, built by GitHub Actions for Linux, Windows and macOS). It has the C++ sound engine and the Modules page for all nine modules: Rebalance (simple split for now), EQ (with dynamic bands), Softer Paws, Low End, MultiPaw, ClawShaper, Warmth (per band plus focus band), Width and the Maximizer (4x oversampled clipper plus 5 ms lookahead limiter), with loudness and true peak meters.
-
-Not in the plugin window yet: presets, installers and the manual. The Repair page is in (nine tools, scan, undo); spectral spikes and the box tool are not. There is no release yet; development builds are on the Actions tab. Reported latency is 2624 samples at 44.1 kHz (Repair 2303, always; limiter 220, clipper oversampling 53, Warmth oversampling 48).
-
-![Nine Lives plugin window, Rebalance page (rendered from the real plugin)](docs/plugin-window-rebalance.png)
-![Nine Lives plugin window, Softer Paws page (rendered from the real plugin)](docs/plugin-window-softer-paws.png)
-![Nine Lives plugin window, EQ page (rendered from the real plugin)](docs/plugin-window-eq.png)
-
-Engine tests: `sh tests/run.sh` (band splits add up flat, the limiter never overshoots, loudness meter against a reference tone, and more). The mockup was tested in a headless browser. Nobody has listened to either by ear yet.
+**[Download the latest release](https://github.com/SpeakingColors/NineLives/releases/latest)**: Windows, macOS and Linux installers, an uninstaller and the manual in one zip.
 
 ## What it does
 
-- **Assistant:** listens to the loudest part of your track, compares it with a target and sets EQ, multiband compression, width and the Maximizer. Changing the target, style or sliders re-masters within seconds.
-- **Targets:** built-in genre targets, plus your own: import tracks, save them to a browsable list (tags, favourites, search, export and import).
-- **Repair built in:** noise, hum, clicks and crackle, clipping, left/right time offset, steady whines, short spectral spikes, de-ess, de-reverb, de-plosive and a manual spectral box tool. The assistant applies what the track needs before mastering.
-- **Hands on:** drag the Rebalance bands, click an EQ dot for a small window with shape, gain, Q and the dynamic options, presets per module (starting points plus your own).
-- **Modules:** Rebalance, EQ (8 bands, dynamic), Softer Paws (resonance), Low End, MultiPaw (4 bands), ClawShaper, Warmth (4 bands plus a narrow focus band), Width, Maximizer (clipper plus 5 ms lookahead limiter).
-- **Demo tracks** (generated in the page, dull and quiet on purpose so there is something to fix): house, uplifting trance, hardstyle, happy hardcore, drum and bass, progressive house.
+- **Assistant:** listens to the loudest part of your track, compares it with the target and sets the modules for you. Nine big sliders shape the result; one click undoes it.
+- **Targets:** 20 genre targets, plus your own: import tracks (wav, aiff, flac, ogg, mp3), average several, star, tag, search, export and import them. Hear Ref plays the reference as loud as your master.
+- **Repair:** noise, hum, clicks and crackle, clipping, left/right offset, steady whines, de-ess, de-reverb and de-plosive, with a running before and after spectrogram.
+- **Nine modules in any order:** Rebalance, EQ (8 bands, any band dynamic), Softer Paws (resonances), Low End, MultiPaw (4 bands), ClawShaper, Warmth (4 bands plus a focus band), Width, Maximizer (4x oversampled clipper plus 5 ms lookahead limiter). Displays you can grab, presets per module, Delta.
+- **The rest you need:** presets with a browser, A/B, undo with history, Gain Match, delay matched Bypass, LUFS and true peak meters, three colour looks, a window you can resize from every side.
+- Works offline, collects nothing.
 
-## Known limits of the mockup
+![EQ page with the band window](docs/tour/editor-eq-band.png)
+![Repair page](docs/tour/editor-repair.png)
+![Maximizer page](docs/tour/editor-max.png)
 
-- Rebalance (vocal, drums, bass) uses a simple filter split as a stand-in. The plugin needs a trained stem model.
-- Repair finds beeps and pings only when they stand out; beeps hidden inside a dense loud mix are not found.
-- Very loud targets (hardstyle and similar) need heavy clipping on the demo material; the assistant says how hard the clipper and limiter work and when it gets too hot.
+## Good to know
 
-## Planned
+- Nothing was tuned by ear yet. Genre targets are formulas (rules of thumb), not measurements.
+- Rebalance uses a simple filter split until a trained stem model is in.
+- Latency is 2624 samples at 44.1 kHz (your DAW evens it out). Repair takes most of it, always, so switching tools never moves the track.
+- The spike cleaner and the spectral box tool are in the design mockup, not in the plugin yet.
+- The macOS installer was not tried on a real Mac.
 
-- C++ core with tests, JUCE editor ported from the mockup, VST3 for Linux first, then Windows and macOS.
-- Offline installers with a manual and an uninstaller.
+## Install
 
-See [ROADMAP.md](ROADMAP.md).
+- **Windows:** run the installer. Windows may show "unknown publisher" because it is not signed: More info, then Run anyway.
+- **macOS:** see [docs/macos-install.md](docs/macos-install.md). The installer is not signed or notarized.
+- **Linux:** double click `linux/NineLives-Setup`. It installs the plugin, the app and the manual, also for DAWs from Flathub.
+- Signing policy: [docs/code-signing-policy.md](docs/code-signing-policy.md).
+
+## For developers
+
+- Engine tests: `sh tests/run.sh`. Window test (Linux): build with `-DNL_BUILD_WINDOW_TEST=ON` and run `NineLivesWindowTest` under `xvfb-run`: it uses the real window with a real mouse and keyboard.
+- The design is `docs/mockups/NineLives_mockup_v2.1.html`: open it in a browser, it plays demo tracks. The plugin window is the same design, drawn natively.
+- The pictures and `docs/tour/params.json` come from `tools/snapshot.cpp`; the manual is built from them by `tools/make_manual.py`.
+- See [ROADMAP.md](ROADMAP.md).
 
 ## Licence
 
-AGPL-3.0-or-later. See [LICENSE](LICENSE).
+AGPL-3.0-or-later. See [LICENSE](LICENSE). The cat head is not covered by it, see [LOGO.txt](LOGO.txt). Fonts: Barlow Condensed, JetBrains Mono and Anton, SIL Open Font License, in `assets/fonts`.
 
 ## Support
 
 Nine Lives is free and open source, part of the Studio 87 plugin suite. If you like it: https://ko-fi.com/studio87
-
-## Install notes
-- **Windows:** run the installer. Windows may show "unknown publisher" because it is not signed: More info, then Run anyway.
-- **macOS:** see [docs/macos-install.md](docs/macos-install.md). The installer is not signed or notarized; the easiest way is to download the .pkg with Terminal.
-- **Linux:** Flatpak extension (`flatpak install --user linux/NineLives-flatpak-25.08.flatpak`) or copy `Nine Lives.vst3` to `~/.vst3`.
-- Signing policy: [docs/code-signing-policy.md](docs/code-signing-policy.md).
-- The manual (`tools/make_manual.py`) is built from `docs/tour`: re-run the snapshot tool and copy `params.json` and the pictures there whenever the window or parameters change.

@@ -1,26 +1,42 @@
 # Nine Lives: what it is
 Nine Lives is a free, open source mastering plus repair plugin from Studio 87. It has three parts that work as one chain: Repair (fix noise, hum, clicks, clipping, whines and timing), the Assistant (listens to your track, compares it with a target and sets the modules) and the Modules (Rebalance, EQ, Softer Paws, Low End, MultiPaw, ClawShaper, Warmth, Width, Maximizer, with loudness and true peak meters).
 It works fully offline, collects nothing and makes no network connection.
-This is a test build. Nothing was tuned by ear yet: the numbers in this manual come from tests on synthetic signals and from reading the code. Listen to every result, keep your original file, and use Undo.
+Good to know: nothing was tuned by ear yet; the numbers in this manual come from tests on synthetic signals and from reading the code. Listen to every result, keep your original file, and use Undo.
 
 # Quick start
 1. Put Nine Lives on the master bus (or on a single stereo track you want to master).
 2. Play the loudest part of your song through the plugin. The plugin keeps the last 40 seconds of what comes in. Quiet parts help the Repair scan hear the noise.
-3. Open the Assistant page. Pick a target (a genre), a style and a loudness. Press Learn my track.
+3. Open the Assistant page. Pick a target (a genre, or a track of your own), a style and a loudness. Press Learn my track.
 4. Read the message under the button. It says what was set, how loud the master measures and what Repair found.
 5. Press Undo learn if you do not like it. Move the sliders (Tone match, Dynamics match, Width match, Clarity, Warmth and so on) and the plugin re-matches within a moment.
 6. Open Modules or Repair to fine tune by hand. Every control has an info bubble.
-7. Play the quietest and loudest parts again and check the meters on the right: Momentary, Short, Integrated, True peak and Limiter.
+7. Play the quietest and loudest parts again and check the meters on the right: Momentary, Short, Integrated, Target, True peak and PLR (true peak minus loudness: how much punch is left).
+
+# The bar at the top
+Presets: the arrows step through them, the name opens the browser (search, rename, delete, import, export), Save asks before it overwrites. A preset holds every module, the order of the chain and the assistant settings; Repair stays with the track.
+A, B and A to B: two versions to compare. Your changes go to the lit slot.
+Undo, Redo, History: the last 120 moves. Click a line in History to go back to before that move.
+Gain Match: plays the master as loud as your mix, so you judge the sound and not the volume. Bypass: your untouched mix with the same delay. Hear Ref: plays the loudest minute of the reference track you imported, as loud as your master. An export never contains Gain Match, Delta or Hear Ref.
+The gear: info bubbles, power saving and three colour looks (Purple Soda Pop, Neon Navy, PurrOne).
+
+# The chain bar
+Repair, Assistant and Modules open the three pages. Each module has a card: click it to open the module, click its light to switch it on or off, drag it to change the order. The Maximizer always stays last. The small bars show how much a module does, a pink line shows gain reduction, and cards light up yellow when Learn changed them.
+
+# Your own targets
+Press + Import tracks (or drop files on the window) and pick one or more songs you love: wav, aiff, flac, ogg or mp3. Nine Lives measures tone balance, width, punch and loudness and keeps those numbers, not the song. Several tracks can be averaged into one target. From my mix makes a target from what you played just now, handy for an album. Double click a target to give it a name, a genre and tags; the star puts it on the star page. Export and Import list move your targets to another computer.
+The Target match graph shows the zone of the target in purple, your mix in grey and your master in mint. The line turns pink where it leaves the zone.
+
+# Displays you can grab
+EQ: drag a dot for frequency and gain, mouse wheel for the width, one click opens a small window with everything about that band, double click switches the band off. Rebalance: drag a part up or down, wheel for attack, double click to reset. Softer Paws: drag the edges of the purple area. Low End: drag the line. MultiPaw: drag a threshold or a split line. Width: drag the bars.
+Every module has its own small preset list, a Delta button (hold it to hear only what the module changes) and Reset module.
+Knobs: drag up or down, hold Shift for fine moves, double click to reset.
 
 # Signal flow
-Repair, Rebalance, EQ, Softer Paws, Low End, MultiPaw, ClawShaper, Warmth, Width, Maximizer (clipper, then lookahead limiter), then the loudness and true peak meters.
+Repair, Rebalance, EQ, Softer Paws, Low End, MultiPaw, ClawShaper, Warmth, Width (you can change the order of these nine), Maximizer (clipper, then lookahead limiter), then the loudness and true peak meters.
 
 # About and updates
-The About window of the interactive mockup has two buttons for updates and the source code.
-Open Studio 87 Gear Updater: opens Studio 87 Gear Updater to check this plugin for updates. Nothing is sent anywhere. If it is not installed, the GitHub page opens instead and a one-line note tells you so.
-Open on GitHub: opens this plugin's home page on GitHub in your browser. Nothing is sent by the plugin.
-Get Studio 87 Gear Updater from github.com/SpeakingColors/gearupdater/releases.
-The current plugin window has no About page yet, so use the links above by hand.
+The About button shows the version and where your files are, and opens the Studio 87 Gear Updater page, the GitHub page or the tip jar in your browser. The plugin itself never goes online.
+Your presets, targets and settings are in Studio 87/Nine Lives in your user folder. The uninstaller asks before it deletes them.
 
 # Under the hood
 Latency: the plugin reports 2624 samples at 44.1 kHz (about 59 ms) to the host. Repair adds 2303 samples all the time, even when no repair tool is on, so switching tools never changes the latency or makes the song shift. The rest is the lookahead limiter (220 samples) and the oversampling filters of the clipper (53) and Warmth (48).
@@ -30,4 +46,4 @@ Oversampling: the clipper runs at 4 times, Warmth at 2 times.
 Tests that passed on synthetic signals: modules are level neutral at their defaults; band splits add up within 0.05 dB; the limiter never exceeded the ceiling in the burst tests; the loudness meter agrees with a reference tone within 0.3 dB; the assistant lands within 0.6 dB of the wanted loudness; idle Repair is transparent; Repair finds hum, clicks, a steady whine and a left/right offset in test signals.
 
 # Limits you should know
-Nothing was heard by ear. Rebalance is a filter based stand-in, not a stem separator, so it moves frequency ranges and not instruments. The genre targets are rules of thumb made from a formula, not measurements of real songs. Repair was tried on synthetic signals only; beeps hidden in a dense loud mix are not found. Spectral spikes and a manual spectral box tool are not built yet. Presets, the cat logo, colour looks and the EQ band window are not in the plugin yet. The plugin was not opened in a real DAW yet, and the macOS installer and uninstaller were not tried on a real Mac.
+Nothing was tuned by ear yet. Rebalance is a filter based stand-in, not a stem separator, so it moves frequency ranges and not instruments. The genre targets are rules of thumb made from a formula, not measurements of real songs. Repair was tried on synthetic signals only; beeps hidden in a dense loud mix are not found. The spike cleaner and the spectral box tool of the mockup are not built yet, so they are not shown. Hear Ref works for tracks imported since the plugin was opened. The macOS installer and uninstaller were not tried on a real Mac.

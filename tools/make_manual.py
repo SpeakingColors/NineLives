@@ -43,8 +43,7 @@ def rng(p):
     if p['kind'] == 3: return ', '.join(p['choices'])
     return fmt(p, p['min']) + ' to ' + fmt(p, p['max'])
 
-MODS = [('ma', 'Assistant', 'editor-assistant.png'), ('rep', 'Repair', 'editor-repair.png'), ('eq', 'EQ', 'editor-eq.png'), ('reb', 'Rebalance', 'editor-rebalance.png'), ('res', 'Softer Paws', 'editor-softer-paws.png'),
-        ('low', 'Low End', None), ('mb', 'MultiPaw', None), ('tr', 'ClawShaper', 'editor-clawshaper.png'), ('warm', 'Warmth', None), ('width', 'Width', None), ('max', 'Maximizer', 'editor-maximizer.png')]
+MODS = [('ma', 'Assistant', 'editor-assistant.png'), ('rep', 'Repair', 'editor-repair.png')] + [(k, n, 'editor-%s.png' % k) for k, n in (('reb', 'Rebalance'), ('eq', 'EQ'), ('res', 'Softer Paws'), ('low', 'Low End'), ('mb', 'MultiPaw'), ('tr', 'ClawShaper'), ('warm', 'Warmth'), ('width', 'Width'), ('max', 'Maximizer'))]
 story = []
 def P(t, st=B): story.append(Paragraph(escape(t), st))
 secs = sections(txt)
@@ -59,7 +58,7 @@ for n, (key, name, img) in enumerate(MODS):
     if n: story.append(PageBreak())
     P(name, H1)
     if img and os.path.exists(os.path.join(tour, img)):
-        w = 175 * mm; story.append(Image(os.path.join(tour, img), width=w, height=w * 940 / 1600)); story.append(Spacer(1, 6))
+        w = 175 * mm; story.append(Image(os.path.join(tour, img), width=w, height=w * 918 / 1600)); story.append(Spacer(1, 6))
     else:
         P('This module is on the Modules page (no separate picture in this version of the manual).', S)
     rows = [[Paragraph('Control', SB), Paragraph('Range', SB), Paragraph('Default', SB), Paragraph('What it does', SB)]]

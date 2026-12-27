@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Publish a pre-release with this tag (for example v0.1.0). Leave empty to only build.'
+        description: 'Publish a release with this tag (for example v0.1.0). Leave empty to only build.'
         required: false
         default: ''
       skip_macos:
@@ -129,7 +129,7 @@ jobs:
           ver="${TAGIN:-$GITHUB_REF_NAME}"; ver="${ver#v}"; if echo "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then sed -i.bak -E "s/^(project\([A-Za-z0-9_]+ VERSION )[0-9.]+/\1$ver/" CMakeLists.txt; rm -f CMakeLists.txt.bak; fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4
-          v=$(find build -type d -name "*.vst3" | head -1); echo "VST3: $v"
+          v=$(ls -d build/*_artefacts/Release/VST3/"$PRODUCT.vst3"); echo "VST3: $v"
           mkdir -p out && tar -C "$(dirname "$v")" -czf "out/$NAME-linux-vst3.tar.gz" "$(basename "$v")"
           mkdir -p app && cp "$(find build -path '*Standalone*' -type f -name "$PRODUCT" | head -1)" app/app
           cmake -S packaging/linux-setup -B build-setup -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/build/_deps/juce-src"
@@ -220,7 +220,7 @@ jobs:
           cp parts/windows/*.exe "$d/windows/"; cp parts/macos/NineLives-macOS.pkg "$d/macos/" 2>/dev/null || echo "macOS skipped"
           cp parts/linux-native/* parts/flatpak-*/* parts/linux-setup/* "$d/linux/"
           chmod +x "$d/linux/$NAME-Setup"      # artifacts lose this; zip keeps it, and so does extracting on Linux
-          cp parts/manual/*.pdf "$d/"; cp LICENSE "$d/"
+          cp parts/manual/*.pdf "$d/"; cp LICENSE LOGO.txt "$d/"
           cp packaging/INSTALL.txt "$d/INSTALL.txt"; cp docs/macos-install.md docs/code-signing-policy.md "$d/"
           (cd "$d" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           zip -r "$d.zip" "$d"
@@ -243,7 +243,6 @@ jobs:
         run: |
           # the installers are also separate assets, so a Mac can fetch the .pkg with curl (no browser quarantine mark) without opening the zip
           assets=("$ZIP" extra/* SHA256SUMS.txt)
-          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" "${assets[@]}" --clobber
-          else gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --prerelease --title "$PRODUCT $TAG (test build)" --notes "Test build."; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" "${assets[@]}" --clobber; gh release edit "$TAG" --prerelease=false --latest --title "$PRODUCT $TAG" --notes-file release/NOTES.md
+          else gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --latest --title "$PRODUCT $TAG" --notes-file release/NOTES.md; fi
           for a in vst3.pkg app.pkg doc.pkg; do gh release delete-asset "$TAG" "$a" -y 2>/dev/null || true; done   # leftovers of the first run
-          if [ -f release/NOTES.md ]; then gh release edit "$TAG" --notes-file release/NOTES.md --prerelease; fi

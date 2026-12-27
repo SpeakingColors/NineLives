@@ -730,17 +730,61 @@ inline void Repair::frame (int wp)
 // ---------------------------------------------------------------- the chain
 struct Engine
 {
+    enum Mod { mReb, mEq, mRes, mLow, mMb, mTr, mWarm, mWidth, mMax, NM }; // the nine modules after Repair, in the default order
     Repair rep; Rebalance reb; Eq eq; SofterPaws res; LowEnd low; MultiPaw mb; ClawShaper tr; Warmth warm; Width width; Maximizer max; Loudness loud; TruePeak tp;
     float inPk[2] = {}, outPk[2] = {};
-    void prepare (double fs) { rep.prepare (fs); reb.prepare (fs); eq.prepare (fs); res.prepare (fs); low.prepare (fs); mb.prepare (fs); tr.prepare (fs); warm.prepare (fs); width.prepare (fs); max.prepare (fs); loud.prepare (fs); tp = TruePeak(); }
+    int order[NM] = { mReb, mEq, mRes, mLow, mMb, mTr, mWarm, mWidth, mMax }; // the Maximizer always stays last
+    // what the window looks at: for each sample of the block the sound before and after one place (-1 the whole plugin, 0 to 8 a module, 9 Repair, -2 nothing)
+    int tapAt = -2; float* tap[4] = { nullptr, nullptr, nullptr, nullptr };
+    int delta = -1; float* deltaOut[2] = { nullptr, nullptr }; std::vector<float> dDry[2]; int dP = 0; // Delta: only what one module changes
+    int nextOrder[NM] = {}; bool swapping = false; int swapT = 0, swapLen = 1; float swapG = 1;
+    void prepare (double fs)
+    {
+        rep.prepare (fs); reb.prepare (fs); eq.prepare (fs); res.prepare (fs); low.prepare (fs); mb.prepare (fs); tr.prepare (fs); warm.prepare (fs); width.prepare (fs); max.prepare (fs); loud.prepare (fs); tp = TruePeak();
+        for (auto& d : dDry) d.assign ((size_t) std::max (max.latency(), Warmth::latency()) + 1, 0.0f);
+        dP = 0; swapLen = std::max (1, (int) (0.005 * fs)); if (swapping) { for (int i = 0; i < NM; ++i) order[i] = nextOrder[i]; swapping = false; } swapG = 1;
+    }
     int latency() const { return max.latency() + Warmth::latency() + Repair::latency(); }
+    static bool validOrder (const int* o) { int seen = 0; for (int i = 0; i < NM; ++i) { if (o[i] < 0 || o[i] >= NM) return false; seen |= 1 << o[i]; } return seen == (1 << NM) - 1 && o[NM - 1] == mMax; }
+    void setOrder (const int* o) // while playing: a 5 ms fade out, the change, a short wait (20 ms and the delays) until the filters have settled, a 5 ms fade in
+    {
+        if (! validOrder (o)) return; bool same = true; const int* now = swapping ? nextOrder : order; for (int i = 0; i < NM; ++i) same = same && now[i] == o[i]; if (same) return;
+        std::copy (o, o + NM, nextOrder); swapping = true; swapT = 0;
+    }
+    inline void run (int m, float& l, float& r)
+    {
+        switch (m) { case mReb: reb.process (l, r); break; case mEq: eq.process (l, r); break; case mRes: res.process (l, r); break; case mLow: low.process (l, r); break; case mMb: mb.process (l, r); break;
+                     case mTr: tr.process (l, r); break; case mWarm: warm.process (l, r); break; case mWidth: width.process (l, r); break; default: max.process (l, r); break; }
+    }
     void process (float* L, float* R, int n)
     {
         for (int s = 0; s < n; ++s)
         {
             float l = L[s], r = R[s];
             inPk[0] = std::max (inPk[0], std::abs (l)); inPk[1] = std::max (inPk[1], std::abs (r));
-            rep.process (l, r); reb.process (l, r); eq.process (l, r); res.process (l, r); low.process (l, r); mb.process (l, r); tr.process (l, r); warm.process (l, r); width.process (l, r); max.process (l, r);
+            if (tapAt == -1 || tapAt == 9) { tap[0][s] = l; tap[1][s] = r; }
+            rep.process (l, r);
+            if (tapAt == 9) { tap[2][s] = l; tap[3][s] = r; }
+            for (const int m : order)
+            {
+                const float a = l, b = r;
+                run (m, l, r);
+                if (m == tapAt) { tap[0][s] = a; tap[1][s] = b; tap[2][s] = l; tap[3][s] = r; }
+                if (m == delta)
+                {
+                    const int len = (int) dDry[0].size(), lat = m == mMax ? max.latency() : m == mWarm ? Warmth::latency() : 0;
+                    dDry[0][(size_t) dP] = a; dDry[1][(size_t) dP] = b; const size_t rd = (size_t) ((dP - lat + len) % len); dP = (dP + 1) % len;
+                    deltaOut[0][s] = l - dDry[0][rd]; deltaOut[1][s] = r - dDry[1][rd];
+                }
+            }
+            if (swapping)
+            {
+                if (swapG > 0.0f) swapG = std::max (0.0f, swapG - 1.0f / (float) swapLen);
+                else { if (swapT == 0) for (int i = 0; i < NM; ++i) order[i] = nextOrder[i]; if (++swapT > max.latency() + Warmth::latency() + 4 * swapLen) swapping = false; }
+                l *= swapG; r *= swapG;
+            }
+            else if (swapG < 1.0f) { swapG = std::min (1.0f, swapG + 1.0f / (float) swapLen); l *= swapG; r *= swapG; }
+            if (tapAt == -1) { tap[2][s] = l; tap[3][s] = r; }
             outPk[0] = std::max (outPk[0], std::abs (l)); outPk[1] = std::max (outPk[1], std::abs (r));
             loud.process (l, r); tp.process (l, r);
             L[s] = l; R[s] = r;

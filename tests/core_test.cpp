@@ -239,5 +239,30 @@ int main()
         const as::Scan sc2 = as::scanIssues (clean); Repair r2; as::repairFromScan (sc2, r2, true); CHECK (! r2.humOn && ! r2.clkOn && ! r2.clipOn && ! r2.dnOn, "clean music flagged: hum %d click %d clip %d noise %d", r2.humOn, r2.clkOn, r2.clipOn, r2.dnOn);
         as::Buf off = clean; for (size_t i = 0; i < N; ++i) off.R[i] = i >= 5 ? clean.L[i - 5] : 0.0f; const as::Scan sc3 = as::scanIssues (off); CHECK (std::abs (sc3.azLag - 5) <= 1, "offset found %d", sc3.azLag);
     }
+    // 27. module order: a new order really changes the chain, is the same as starting with it, never clicks and refuses nonsense
+    {
+        auto setup = [] (Engine& e) { e.warm.on = true; e.warm.drive = 60; e.eq.p[1].g = 9; e.eq.p[1].f = 200; e.max.on = false; };
+        const int eqLast[Engine::NM] = { 0, 2, 3, 4, 5, 6, 7, 1, 8 }, bad1[Engine::NM] = { 0, 1, 2, 3, 4, 5, 6, 8, 7 }, bad2[Engine::NM] = { 0, 0, 2, 3, 4, 5, 6, 7, 8 };
+        CHECK (Engine::validOrder (eqLast) && ! Engine::validOrder (bad1) && ! Engine::validOrder (bad2), "order check");
+        Engine a, b, c; for (Engine* e : { &a, &b, &c }) { setup (*e); e->prepare (FS); } for (int i = 0; i < Engine::NM; ++i) c.order[i] = eqLast[i];
+        const size_t N = 44100; std::vector<float> A[2], B[2], C[2]; for (auto* o : { A, B, C }) for (int ch = 0; ch < 2; ++ch) { o[ch].resize (N); for (size_t i = 0; i < N; ++i) o[ch][i] = 0.3f * (float) std::sin (2 * kPi * 200 * (double) i / FS); }
+        for (size_t p = 0; p < N; p += 300) { const int n = (int) std::min<size_t> (300, N - p); if (p == 15000) b.setOrder (eqLast); a.process (&A[0][p], &A[1][p], n); b.process (&B[0][p], &B[1][p], n); c.process (&C[0][p], &C[1][p], n); }
+        double dAB = 0, dBC = 0; float stepA = 0, stepB = 0; for (size_t i = 30000; i < N; ++i) { dAB += std::abs (A[0][i] - B[0][i]); dBC += std::abs (B[0][i] - C[0][i]); }
+        for (size_t i = 10000; i < N; ++i) { stepA = std::max (stepA, std::max (std::abs (A[0][i] - A[0][i - 1]), std::abs (C[0][i] - C[0][i - 1]))); stepB = std::max (stepB, std::abs (B[0][i] - B[0][i - 1])); }
+        CHECK (dAB / 14100 > 0.005, "a new order changes nothing (%.5f)", dAB / 14100); CHECK (dBC / 14100 < 0.0005, "a new order while playing differs from starting with it (%.5f)", dBC / 14100); CHECK (stepB < stepA * 1.2f, "click at the order change: %.4f vs %.4f", stepB, stepA);
+    }
+    // 28. taps and Delta: the window sees the sound before and after one module, Delta is exactly the difference, and listening in does not change the sound
+    {
+        for (int m : { (int) Engine::mEq, (int) Engine::mWarm, (int) Engine::mMax })
+        {
+            Engine e, f; for (Engine* x : { &e, &f }) { x->eq.p[2].g = 6; x->warm.on = true; x->max.gain = 0; x->max.ceil = 0; x->prepare (FS); }
+            const size_t N = 20000; std::vector<float> L (N), R (N), L2, t[4], d[2]; Pink pk; for (size_t i = 0; i < N; ++i) { L[i] = 0.1f * pk.next(); R[i] = 0.1f * pk.next(); } L2 = L; auto R2 = R;
+            for (auto& v : t) v.resize (N); for (auto& v : d) v.resize (N); for (int i = 0; i < 4; ++i) e.tap[i] = t[i].data(); e.deltaOut[0] = d[0].data(); e.deltaOut[1] = d[1].data(); e.tapAt = m; e.delta = m;
+            e.process (L.data(), R.data(), (int) N); f.process (L2.data(), R2.data(), (int) N); double diff = 0, err = 0; const size_t lat = m == Engine::mMax ? (size_t) e.max.latency() : m == Engine::mWarm ? (size_t) Warmth::latency() : 0;
+            for (size_t i = 5000; i < N; ++i) { diff += std::abs (L[i] - L2[i]); err += std::abs (d[0][i] - (t[2][i] - t[0][i - lat])); }
+            CHECK (diff == 0.0, "listening in changed the sound of module %d", m); CHECK (err < 1.0e-3, "Delta of module %d is not the difference (%.5f)", m, err);
+        }
+        Engine e; e.eq.on = false; e.prepare (FS); std::vector<float> L (8000, 0.1f), R (8000, 0.1f), d[2]; for (auto& v : d) v.assign (8000, 1.0f); e.delta = Engine::mEq; e.deltaOut[0] = d[0].data(); e.deltaOut[1] = d[1].data(); e.process (L.data(), R.data(), 8000); CHECK (d[0][7000] == 0.0f, "Delta of a module that is off must be silent");
+    }
     std::printf (fails ? "%d test(s) FAILED\n" : "all core tests passed\n", fails); return fails ? 1 : 0;
 }

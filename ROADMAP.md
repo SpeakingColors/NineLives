@@ -8,3 +8,7 @@
 6. Installers, manual and uninstaller for Linux, Windows and macOS.
 
 - Step 5 done as files, not yet run: release workflow (`.github/workflows/release.yml`), Inno installer, macOS pkg with uninstaller app, Flatpak extension, PDF manual with real window pictures, install docs. First test release still to run; manual lacks numbered badges on the tour pictures; macOS and Flatpak untested on real machines.
+
+- Step 5 finished in 0.2.0: the whole approved mockup window is in the plugin (header with presets, A/B, undo, history, Gain Match, Bypass, Hear Ref; target match graph; own targets; module order; module presets, Delta, EQ band window; repair page with spectrogram; three looks; built-in fonts; cat head).
+
+Next: spike cleaner and spectral box tool in the engine, the stem model for Rebalance, tuning by ear, numbered badges on the manual pictures.

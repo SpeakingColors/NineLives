@@ -140,6 +140,9 @@ inline const std::vector<PD>& params()
         p.push_back ({ "rep_plos_on", "Plosives on", "rep", 0, 1, 0, Bool, "", {}, "Tames low thumps from P and B sounds or wind. Meant for voice recordings.", mint });
         p.push_back ({ "rep_plos_amt", "Reduce", "rep", 0, 20, 12, Lin, "dB", {}, "How much the thump is turned down.", pink });
         p.push_back ({ "ma_inc_rep", "Assistant may set Repair", "ma", 0, 1, 1, Bool, "", {}, "Let Learn scan your track and set the Repair tools it finds a need for (noise, hum, clicks, clipping, whines, timing). Switch off to keep Repair as you set it.", mint });
+        // Header buttons (group "io"): appended last, not part of presets, history or Learn
+        p.push_back ({ "io_byp", "Bypass", "io", 0, 1, 0, Bool, "", {}, "Bypass the whole chain (hear your mix as it comes in, with the same delay).", mint });
+        p.push_back ({ "io_gm", "Gain Match", "io", 0, 1, 0, Bool, "", {}, "Gain Match: plays the master at the same loudness as your mix, so you judge the sound and not the volume. The export is not affected.", mint });
         return p;
     }();
     return v;
@@ -169,7 +172,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
                     if (unit == "dB") return (v > 0.04f ? "+" : "") + juce::String (v, 1) + " dB";
                     if (unit == "%") return juce::String (juce::roundToInt (v)) + "%";
                     if (unit == "LUFS") return juce::String (v, 1) + " LUFS";
-                    if (unit == "ms") return juce::String (v, v < 10.0f ? 1 : 0) + " ms";
+                    if (unit == "ms") return (v < 10.0f ? juce::String (v, 1) : juce::String (juce::roundToInt (v))) + " ms";
                     if (unit == ":1") return juce::String (v, 1) + ":1";
                     return juce::String (v, 2); })));
         }

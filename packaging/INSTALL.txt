@@ -1,7 +1,7 @@
 Nine Lives install, remove and use (works fully offline)
 ========================================================
 
-Nine Lives is a test build: nothing was tuned by ear yet. Listen carefully, keep a copy of your original file and use Undo learn / Undo scan when a result does not sound right.
+Good to know: nothing was tuned by ear yet. Listen carefully, keep a copy of your original file and use Undo learn / Undo scan when a result does not sound right.
 
 Windows
   Run windows\NineLives-Setup.exe. It installs two things: the VST3 plugin for your DAW
@@ -29,11 +29,10 @@ Linux
   The two other files in the linux folder are for Studio 87 Gear Updater and for people who prefer to install by hand:
   NineLives-linux-vst3.tar.gz (goes in ~/.vst3) and NineLives-flatpak-25.08.flatpak (flatpak install --user FILE).
 
-Your saved presets (kept on remove unless you choose to delete them)
-  Windows : %APPDATA%\Studio 87\Nine Lives\presets
-  macOS   : ~/Library/Application Support/Studio 87/Nine Lives/presets
-  Linux   : ~/.config/Studio 87/Nine Lives/presets  (a Flatpak DAW keeps its own copy under ~/.var/app/<DAW id>/config/)
-  Presets are not in the plugin yet; these are the places they will use.
+Your presets, targets and settings (kept on remove unless you choose to delete them)
+  Windows : %APPDATA%\Studio 87\Nine Lives
+  macOS   : ~/Library/Application Support/Studio 87/Nine Lives
+  Linux   : ~/.config/Studio 87/Nine Lives  (a Flatpak DAW keeps its own copy under ~/.var/app/<DAW id>/config/)
 
 Manual: NineLives-manual.pdf (every control, every page, how it works inside, and its limits).
 Checksums: SHA256SUMS.
